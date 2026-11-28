@@ -570,9 +570,9 @@ body[data-theme="dark"] .roll-table tr[data-range]:hover td:first-child::after {
     min-width: 30px;
     border: 1px solid #8a6d2e;
     border-radius: 8px;
-    background: linear-gradient(180deg, #fffdf6, #efdfb4);
-    box-shadow: 0 1px 1px rgba(62, 42, 18, 0.12), inset 0 1px 0 #fff;
-    color: #3e2a12;
+    background: linear-gradient(180deg, #e0c084, #cfa855);
+    box-shadow: 0 1px 2px rgba(62, 42, 18, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    color: #2b2118;
     cursor: pointer;
     font-size: 13px;
     font-weight: 700;
@@ -580,11 +580,11 @@ body[data-theme="dark"] .roll-table tr[data-range]:hover td:first-child::after {
 }
 
 .qty-btn:hover {
-    background: linear-gradient(180deg, #fffdf6, #e7d09a);
+    background: linear-gradient(180deg, #e9cf90, #d9be7f);
 }
 
 .qty-btn:active {
-    background: #dfc48a;
+    background: #c9a55f;
 }
 
 /* Thumb actions + prevent double-tap zoom/selection while spamming */
