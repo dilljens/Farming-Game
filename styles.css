@@ -1282,14 +1282,14 @@ body[data-theme="dark"] td {
 }
 body[data-theme="dark"] .roll-table th { background-color: #334155; }
 body[data-theme="dark"] .roll-table button.roll-cell-button {
-    background-color: #334155;
-    border-color: #94a3b8;
-    color: #ffffff;
-    box-shadow: 0 1px 0 rgba(0,0,0,.4);
+    background: linear-gradient(180deg, #4a3517, #2c2010);
+    border-color: #a37c2c;
+    color: #fef3c7;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .15);
 }
-body[data-theme="dark"] .roll-table button.roll-cell-button:hover { background-color: #475569; }
-body[data-theme="dark"] .roll-table button.roll-cell-button.is-masked { color: #cbd5e1; }
-body[data-theme="dark"] .roll-table button.roll-cell-button:active { background-color: #6b7280; }
+body[data-theme="dark"] .roll-table button.roll-cell-button:hover { background: linear-gradient(180deg, #5c4220, #35270f); }
+body[data-theme="dark"] .roll-table button.roll-cell-button.is-masked { color: #e8d5a8; }
+body[data-theme="dark"] .roll-table button.roll-cell-button:active { background: #241a10; }
 body[data-theme="dark"] .roll-table th.is-roll-col { background-color: #b45309; color: #fef3c7; }
 body[data-theme="dark"] .roll-table td.is-roll-col button.roll-cell-button {
     background: linear-gradient(180deg, #7c4a12, #5b360b);
