@@ -89,12 +89,22 @@ jobs:
             index.html scripts.js styles.css backend.js game-time.js pricing.js \
             manifest.json icon-192.svg icon-512.svg vendor \
             ubuntu@40.160.241.74:/opt/farming-game/
-      - name: Verify live version matches repo
+      - name: Verify live files match the deployed commit
         run: |
           sleep 5
-          live_token=$(curl -s --max-time 20 https://farm.ferrumeng.com/ | grep -o 'scripts\.js?v=[0-9a-z]*' | head -n 1)
-          echo "deploy: scripts.js?v=$TOKEN live: $live_token"
-          test -n "$live_token" && test "scripts.js?v=$TOKEN" = "$live_token"
+          for f in index.html scripts.js styles.css; do
+            live=$(curl -s --max-time 20 "https://farm.ferrumeng.com/$f" | md5sum | cut -d' ' -f1)
+            # The served index.html carries the stamped ?v= token while the repo
+            # has the placeholder, so compare content with tokens normalized.
+            if [ "$f" = "index.html" ]; then
+              repo=$(sed -E 's/(\.(js|css)\?v=)[0-9a-z]+/\1STAMP/g' index.html | md5sum | cut -d' ' -f1)
+              live=$(curl -s --max-time 20 "https://farm.ferrumeng.com/$f" | sed -E 's/(\.(js|css)\?v=)[0-9a-z]+/\1STAMP/g' | md5sum | cut -d' ' -f1)
+            else
+              repo=$(md5sum "$f" | cut -d' ' -f1)
+            fi
+            echo "$f repo:$repo live:$live"
+            test "$repo" = "$live"
+          done
 
   deploy-backend:
     needs: [changes, validate]
