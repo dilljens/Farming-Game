@@ -42,7 +42,7 @@
           <button id="resetButton" type="button" class="rounded-full bg-blue-600 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
             Game Reset
           </button>
-          <button id="extraRulesButton" type="button" class="rounded-full bg-green-600 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600">
+          <button id="extraRulesButton" type="button" class="rounded-full bg-green-800 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700">
             Extra Rules
           </button>
           <button id="viewModeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between tabbed mobile view and full desktop view">
@@ -69,7 +69,7 @@
                     </div>
                   </div>
                   <div class="mt-5 sm:mt-6 sm:grid sm:grid-flow-row-dense sm:grid-cols-2 sm:gap-3">
-                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:col-start-2" id="confirmReset">Reset</button>
+                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-red-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800 sm:col-start-2" id="confirmReset">Reset</button>
                     <button type="button" class="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:col-start-1 sm:mt-0" id="cancelReset">Cancel</button>
                   </div>
                 </div>
@@ -134,7 +134,7 @@
                     </div>
                   </div>
                   <div class="mt-5 sm:mt-6">
-                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600" id="closeExtraRules">Close</button>
+                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-green-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800" id="closeExtraRules">Close</button>
                   </div>
                 </div>
               </div>
@@ -222,11 +222,11 @@
                         <div id="paymentDisplay">Total Payment: $0</div>
                       </div>
                     </div>
-                    <button id="borrowPayPerAcreBtn" type="button" class="hidden w-full justify-center rounded-md bg-yellow-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-600">Borrow</button>
+                    <button id="borrowPayPerAcreBtn" type="button" class="hidden w-full justify-center rounded-md bg-amber-300 px-3 py-2 text-sm font-bold text-amber-950 shadow-sm hover:bg-amber-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600">Borrow</button>
                     <p id="borrowPayPerAcreHint" class="hidden text-xs text-gray-500 mt-1"></p>
                   </div>
                   <div class="mt-4">
-                    <button type="button" id="mtStHelensBtn" class="w-full justify-center rounded-md bg-orange-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-orange-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600" title="Eruption: pays $100 for every acre you hold">🌋 Mount St. Helens — pay $100/acre</button>
+                    <button type="button" id="mtStHelensBtn" class="w-full justify-center rounded-md bg-orange-100 px-3 py-2 text-sm font-bold text-orange-900 ring-1 ring-inset ring-orange-700 shadow-sm hover:bg-orange-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700" title="Eruption: pays $100 for every acre you hold">🌋 Mount St. Helens — pay $100/acre</button>
                     <p class="text-xs text-gray-500 mt-1">Charges $100 × your total acres in one tap.</p>
                   </div>
                   <div class="mt-5 sm:mt-6 sm:grid sm:grid-flow-row-dense sm:grid-cols-2 sm:gap-3">
@@ -249,13 +249,13 @@
       <p class="text-xs text-gray-500 mt-1">Required after every roll. Pick one; it posts to the ledger as an operating expense.</p>
       <div class="mt-3 grid gap-2">
         <button id="opexPayAcreBtn" type="button" class="w-full justify-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Pay per acre…</button>
-        <button id="opexInterestBtn" type="button" class="w-full justify-center rounded-md bg-purple-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-purple-500">Pay interest <span id="opexInterestAmt" class="opacity-80"></span></button>
+        <button id="opexInterestBtn" type="button" class="w-full justify-center rounded-md bg-purple-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-purple-700">Pay interest <span id="opexInterestAmt" class="opacity-80"></span></button>
         <div class="flex gap-2">
           <input id="opexCustom" type="text" inputmode="numeric" placeholder="Custom amount $" autocomplete="off" class="flex-1 p-2 border border-gray-300 rounded text-sm" />
-          <button id="opexCustomBtn" type="button" class="px-4 py-2 rounded-md bg-teal-600 text-white text-sm font-semibold hover:bg-teal-500">Pay</button>
+          <button id="opexCustomBtn" type="button" class="px-4 py-2 rounded-md bg-teal-800 text-white text-sm font-semibold hover:bg-teal-700">Pay</button>
         </div>
         <button id="opexZeroBtn" type="button" class="w-full justify-center rounded-md bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-300">Conditional — $0 this roll</button>
-        <button id="opexShortBtn" type="button" class="w-full justify-center rounded-md bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-600" title="Short on cash: borrows the penalty loan covering the pending expense, then pays it">Short on cash — borrow &amp; pay</button>
+        <button id="opexShortBtn" type="button" class="w-full justify-center rounded-md bg-amber-300 px-3 py-2 text-sm font-bold text-amber-950 shadow-sm hover:bg-amber-400" title="Short on cash: borrows the penalty loan covering the pending expense, then pays it">Short on cash — borrow &amp; pay</button>
         <div class="grid grid-cols-6 gap-2" id="opexQuickRow"></div>
         <button id="opexCancelBtn" type="button" class="w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-red-600 ring-1 ring-inset ring-red-300 hover:bg-red-50">Cancel roll</button>
       </div>
@@ -289,7 +289,7 @@
                     </div>
                   </div>
                   <div class="mt-5 sm:mt-6 sm:grid sm:grid-flow-row-dense sm:grid-cols-2 sm:gap-3">
-                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 sm:col-start-2" id="confirmPayOffLoan">Pay Off</button>
+                    <button type="button" class="inline-flex w-full justify-center rounded-md bg-green-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 sm:col-start-2" id="confirmPayOffLoan">Pay Off</button>
                     <button type="button" class="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:col-start-1 sm:mt-0" id="cancelPayOffLoan">Cancel</button>
                   </div>
                 </div>
@@ -317,7 +317,7 @@
         </div>
         <div id="roomControls" class="flex flex-wrap items-center justify-center gap-2 mb-2">
           <input id="roomCodeInput" type="text" maxlength="4" placeholder="AB" class="w-24 p-2 rounded bg-white border border-gray-300 text-2xl tracking-widest text-center uppercase focus:outline-none focus:border-blue-500" data-testid="join-room-input" />
-          <button id="joinRoomBtn" type="button" class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-bold" data-testid="join-submit">JOIN ROOM</button>
+          <button id="joinRoomBtn" type="button" class="px-4 py-2 bg-green-800 hover:bg-green-700 text-white rounded-lg font-bold" data-testid="join-submit">JOIN ROOM</button>
           <button id="createRoomBtn" type="button" class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-bold">MAKE ROOM</button>
           <button id="roomQrBtn" type="button" class="hidden px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold" data-testid="lobby-qr-button">📱 JOIN QR</button>
           <button id="leaveRoomBtn" type="button" class="hidden px-3 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg text-sm">LEAVE</button>
@@ -339,7 +339,7 @@
           <button id="roomSettingsBtn" type="button" class="hidden px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full text-xs font-bold">Room Settings</button>
         </div>
         <div id="guestControls" class="hidden mt-2 flex flex-wrap items-center justify-center gap-2">
-          <button id="becomeHostBtn" type="button" class="px-3 py-1.5 bg-yellow-500 hover:bg-yellow-600 text-white rounded-full text-xs font-bold">Become Host</button>
+          <button id="becomeHostBtn" type="button" class="px-3 py-1.5 bg-amber-300 hover:bg-amber-400 text-amber-950 rounded-full text-xs font-bold">Become Host</button>
         </div>
       </div>
       <div class="leaderboard-wrapper">
@@ -395,8 +395,8 @@
       <!-- Player Trades — side-by-side buttons pop up the buy/sell forms -->
       <div id="tradeButtons" class="text-center my-3 flex items-center justify-center gap-3 flex-wrap">
         <button id="customBuyBtn" type="button" class="px-5 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-base">Buy from player</button>
-        <button id="customSellBtn" type="button" class="px-5 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold text-base">Sell to player</button>
-        <button id="auctionBtn" type="button" class="px-5 py-3 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-bold text-base">Auction</button>
+        <button id="customSellBtn" type="button" class="px-5 py-3 bg-green-800 hover:bg-green-700 text-white rounded-lg font-bold text-base">Sell to player</button>
+        <button id="auctionBtn" type="button" class="px-5 py-3 bg-amber-300 hover:bg-amber-400 text-amber-950 rounded-lg font-bold text-base">Auction</button>
       </div>
       <div id="tradeInboxHint" class="text-center text-xs text-gray-500 -mt-1 mb-2">Negotiated prices — buyers pay at least 20% down and can finance the rest on their loan. Nothing moves until the offer is accepted.</div>
 
@@ -832,7 +832,7 @@
         <p id="customSellHint" class="text-sm text-red-600 hidden"></p>
       </div>
       <div class="flex items-center py-3 mt-2">
-        <button id="confirmCustomSell" type="button" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-base font-bold rounded-md w-full">Send offer</button>
+        <button id="confirmCustomSell" type="button" class="px-4 py-2 bg-green-800 hover:bg-green-700 text-white text-base font-bold rounded-md w-full">Send offer</button>
         <button id="cancelCustomSell" type="button" class="ml-3 px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Cancel</button>
       </div>
     </div>
@@ -869,7 +869,7 @@
         <p id="auctionHint" class="text-sm text-red-600 hidden"></p>
       </div>
       <div class="flex items-center py-3 mt-2">
-        <button id="confirmAuction" type="button" class="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white text-base font-bold rounded-md w-full">Start auction</button>
+        <button id="confirmAuction" type="button" class="px-4 py-2 bg-amber-300 hover:bg-amber-400 text-amber-950 text-base font-bold rounded-md w-full">Start auction</button>
         <button id="cancelAuction" type="button" class="ml-3 px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Cancel</button>
       </div>
     </div>
