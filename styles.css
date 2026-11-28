@@ -253,9 +253,10 @@ input[type="number"] {
 }
 
 .highlight {
-    background-color: #7fa653;
-    color: #fbf8ef;
+    background-color: #4f7a30;
+    color: #ffffff;
     font-weight: 700;
+    text-shadow: 0 1px 2px rgba(20, 45, 10, 0.6);
 }
 
 .tables-container {
@@ -745,8 +746,8 @@ input, .editable {
     font-size: 13px;
     font-weight: 700;
     background: linear-gradient(180deg, #6abf4b, #4c9a34);
-    color: #fff;
-    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+    color: #1d340f;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
     border: 1px solid #3a7a27;
     border-radius: 9px;
     box-shadow: 0 1px 2px rgba(42, 90, 28, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -929,6 +930,14 @@ body[data-theme="dark"] .buy-btn.btn-borrow:active { background: #743c08; }
     font-size: 15px;
     border-radius: 10px;
 }
+/* Label text (never the emoji) carries the colour — emoji render in full
+   colour on every platform and are unreadable as a contrast pair. */
+.burt-btn { color: #3e2a12; }
+.burt-btn.burt-card span:last-child { color: #3e2a12; }
+.burt-btn:disabled, .burt-btn.burt-card:disabled span:last-child { color: #5b4a2e; }
+body[data-theme="dark"] .burt-btn,
+body[data-theme="dark"] .burt-btn.burt-card span:last-child { color: #fef3c7; }
+body[data-theme="dark"] .burt-btn:disabled span:last-child { color: #d6c298; }
 #burtRowWrap.hidden { display: none; }
 .burt-btn:disabled { opacity: .45; filter: grayscale(.7); cursor: not-allowed; }
 body[data-theme="dark"] .burt-btn {
@@ -1279,7 +1288,7 @@ body[data-theme="dark"] .roll-table button.roll-cell-button {
     box-shadow: 0 1px 0 rgba(0,0,0,.4);
 }
 body[data-theme="dark"] .roll-table button.roll-cell-button:hover { background-color: #475569; }
-body[data-theme="dark"] .roll-table button.roll-cell-button.is-masked { color: #94a3b8; }
+body[data-theme="dark"] .roll-table button.roll-cell-button.is-masked { color: #cbd5e1; }
 body[data-theme="dark"] .roll-table button.roll-cell-button:active { background-color: #6b7280; }
 body[data-theme="dark"] .roll-table th.is-roll-col { background-color: #b45309; color: #fef3c7; }
 body[data-theme="dark"] .roll-table td.is-roll-col button.roll-cell-button {
@@ -1303,7 +1312,7 @@ body[data-theme="dark"] .qty-btn {
 }
 body[data-theme="dark"] .qty-btn:hover { background: linear-gradient(180deg, #9c7426, #6d5018); }
 body[data-theme="dark"] .qty-btn:active { background: #4e3a0d; }
-body[data-theme="dark"] .highlight { background-color: #4d7c0f; color: #f7fee7; }
+body[data-theme="dark"] .highlight { background-color: #3f7a1e; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 body[data-theme="dark"] .market-note { color: #d6c298; }
 body[data-theme="dark"] td.editable { background-color: #3a2a14; color: #fdeecd; }
 body[data-theme="dark"] input[type="number"] {
@@ -1338,7 +1347,7 @@ body[data-theme="dark"] .cash-note,
 body[data-theme="dark"] .loan-note { color: #d6c298; }
 body[data-theme="dark"] .note-head { color: #d6c298; }
 body[data-theme="dark"] #financialTable tr:nth-child(even) td:not(.entry-cell) { background-color: #20170c; }
-body[data-theme="dark"] #financialTable td:empty::before { color: #6b5326; }
+body[data-theme="dark"] #financialTable td:empty::before { color: #a38a54; }
 body[data-theme="dark"] #financialTable [contenteditable="true"] { background-color: #3a2a14; color: #fdeecd; }
 body[data-theme="dark"] #financialTable tr[data-linked-roll] td { background-color: #4a2f10; }
 body[data-theme="dark"] #financialTable tr[data-linked-roll] td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }

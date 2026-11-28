@@ -5343,7 +5343,7 @@ document.getElementById('opexCancelBtn')?.addEventListener('click', () => {
         const b = document.createElement('button');
         b.type = 'button';
         const neg = raw.startsWith('-');
-        b.className = `px-1 py-1 rounded text-xs font-semibold text-center ${neg ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-green-700 bg-green-50 hover:bg-green-100'}`;
+        b.className = `px-1 py-1 rounded text-xs font-bold text-center border shadow-sm ${neg ? 'bg-gradient-to-b from-red-500 to-red-700 border-red-800 text-white hover:from-red-400 hover:to-red-600' : 'bg-gradient-to-b from-green-500 to-green-700 border-green-800 text-white hover:from-green-400 hover:to-green-600'}`;
         b.textContent = raw;
         b.setAttribute('data-opex-quick', raw);
         b.addEventListener('click', () => {
