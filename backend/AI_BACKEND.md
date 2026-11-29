@@ -217,5 +217,5 @@ with neither set the game uses `http://localhost:3002`.
 - `column "X" does not exist` on write → adapter `COLUMN_MAP` vs `schema.sql`
   drifted; they must stay in sync (both live in this repo — one commit).
 - Firebase-era errors (`permission-denied`, missing rooms) → that's the OLD
-  backend; this system replaces it. `farming-game-backend/` (Fly Express app)
-  is superseded by this directory and can be deleted once cut over.
+  backend; this system replaces it. The old `farming-game-backend/` Fly Express
+  app was removed 2026-11-29; this directory is the only backend.
