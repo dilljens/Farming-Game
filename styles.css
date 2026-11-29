@@ -587,6 +587,20 @@ body[data-theme="dark"] .roll-table tr[data-range]:hover td:first-child::after {
     background: #c9a55f;
 }
 
+/* Tan action buttons: quick +/-$ cash buttons + Christmas +$0.
+   Matches the Edit/Undo buttons exactly (bg + text color). */
+.btn-tan {
+    background: linear-gradient(180deg, #fffdf6, #ecdfb9) !important;
+    border-color: #b99b58 !important;
+    color: #3e2a12 !important;
+}
+.btn-tan:hover {
+    background: linear-gradient(180deg, #fffdf6, #e4d09a) !important;
+}
+.btn-tan:active {
+    background: #dcc184 !important;
+}
+
 /* Thumb actions + prevent double-tap zoom/selection while spamming */
 button, .qty-btn, .buy-btn, .pay-acre-button, .roll-cell-button, .lb-toggle-btn {
     touch-action: manipulation;
@@ -1352,16 +1366,19 @@ body[data-theme="dark"] #financialTable [contenteditable="true"] { background-co
 body[data-theme="dark"] #financialTable tr[data-linked-roll] td { background-color: #4a2f10; }
 body[data-theme="dark"] #financialTable tr[data-linked-roll] td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
 body[data-theme="dark"] .undo-btn,
-body[data-theme="dark"] .edit-btn {
+body[data-theme="dark"] .edit-btn,
+body[data-theme="dark"] .btn-tan {
     background: linear-gradient(180deg, #6b5326, #4a3517);
     border-color: #a37c2c;
     color: #fdf3d7;
     box-shadow: 0 1px 2px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.2);
 }
 body[data-theme="dark"] .undo-btn:hover,
-body[data-theme="dark"] .edit-btn:hover { background: linear-gradient(180deg, #7d6132, #57401c); }
+body[data-theme="dark"] .edit-btn:hover,
+body[data-theme="dark"] .btn-tan:hover { background: linear-gradient(180deg, #7d6132, #57401c); }
 body[data-theme="dark"] .undo-btn:active,
-body[data-theme="dark"] .edit-btn:active { background: #3a2a12; }
+body[data-theme="dark"] .edit-btn:active,
+body[data-theme="dark"] .btn-tan:active { background: #3a2a12; }
 body[data-theme="dark"] .edit-btn.is-on { background: linear-gradient(180deg, #fdeecd, #ecd9a8); color: #2b2118; }
 body[data-theme="dark"] #opexGotLine.is-linked::before { color: #fbbf24; }
 /* Host-only settings: players see the host's value, dimmed. */
