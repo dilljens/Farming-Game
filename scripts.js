@@ -662,7 +662,7 @@ function performChristmas(gift = CHRISTMAS_GIFT) {
     // Cash gift lands as a normal ledger entry (totals, undo, saves, and
     // the leaderboard all follow), and the personal year advances by one.
     // A $0 gift is the "no present this year" button: year advances, no ledger
-    // line, nothing to undo.
+    // line — but the year advance itself is still undoable.
     const amount = Math.max(0, Math.round(Number(gift) || 0));
     updateTotals();
     data.playerYear = Math.max(1, Math.floor(Number(data?.playerYear) || 1)) + 1;
@@ -680,6 +680,12 @@ function performChristmas(gift = CHRISTMAS_GIFT) {
         saveQuantitiesToLocalStorage();
         sayStatus(`🎄 Merry Christmas! +$${amount.toLocaleString()} cash — now Year ${data.playerYear}.`);
     } else {
+        pushUndoAction({
+            label: `🎄 Christmas (no gift) (Year ${data.playerYear})`,
+            cash: 0,
+            loan: 0,
+            year: 1
+        });
         saveQuantitiesToLocalStorage();
         sayStatus(`🎄 No gift this year — now Year ${data.playerYear}.`);
     }
@@ -772,8 +778,9 @@ function pushUndoAction(action) {
     const cash = Math.max(0, Math.floor(Number(action.cash) || 0));
     const loan = Math.max(0, Math.floor(Number(action.loan) || 0));
     // A silently rejected add (cash floor, debt cap) leaves ledger lengths
-    // unchanged — record nothing so undo never pops a no-op.
-    if (cash === 0 && loan === 0 && !action.qty && !action.ridge) return;
+    // unchanged — record nothing so undo never pops a no-op. Year-only
+    // actions (e.g. $0 Christmas) are still recorded so the year can undo.
+    if (cash === 0 && loan === 0 && !action.qty && !action.ridge && !action.year) return;
     const log = ensureActionLog();
     log.push({
         t: Date.now(),
