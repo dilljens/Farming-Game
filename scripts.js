@@ -661,25 +661,31 @@ function updatePlayerYearLine() {
 function performChristmas(gift = CHRISTMAS_GIFT) {
     // Cash gift lands as a normal ledger entry (totals, undo, saves, and
     // the leaderboard all follow), and the personal year advances by one.
-    // A $0 gift is the "no present this year" button: year advances, no ledger
-    // line — but the year advance itself is still undoable.
+    // A $0 gift is the "no present this year" button: year advances and a
+    // $0 ledger entry records it, so both buttons leave a ledger trail.
     const amount = Math.max(0, Math.round(Number(gift) || 0));
     updateTotals();
     data.playerYear = Math.max(1, Math.floor(Number(data?.playerYear) || 1)) + 1;
     const cashBefore = ledgerLen('cash');
-    if (amount > 0) addCashTransactionValue(amount, 'Christmas gift');
+    addCashTransactionValue(amount, amount > 0 ? 'Christmas gift' : 'Christmas (no gift)');
     updatePlayerYearLine();
     const added = ledgerLen('cash') - cashBefore;
     if (added > 0) {
         pushUndoAction({
-            label: `🎄 Christmas gift +$${amount.toLocaleString()} (Year ${data.playerYear})`,
+            label: amount > 0
+                ? `🎄 Christmas gift +$${amount.toLocaleString()} (Year ${data.playerYear})`
+                : `🎄 Christmas (no gift) (Year ${data.playerYear})`,
             cash: added,
             loan: 0,
             year: 1
         });
         saveQuantitiesToLocalStorage();
-        sayStatus(`🎄 Merry Christmas! +$${amount.toLocaleString()} cash — now Year ${data.playerYear}.`);
+        sayStatus(amount > 0
+            ? `🎄 Merry Christmas! +$${amount.toLocaleString()} cash — now Year ${data.playerYear}.`
+            : `🎄 No gift this year — now Year ${data.playerYear}.`);
     } else {
+        // Unreachable today ($0/+$5,000 can't trip the cash floor), but
+        // keep the year undoable even if the ledger write was rejected.
         pushUndoAction({
             label: `🎄 Christmas (no gift) (Year ${data.playerYear})`,
             cash: 0,
@@ -6545,40 +6551,55 @@ window.addEventListener('DOMContentLoaded', (event) => {
         });
     });
 
-    // --- Uncle Burt card: event card that lets the player buy hay for $7,500 ---
+    // --- Uncle Burt card: event card that sells 1 hay for half the current ---
+    // --- hay value (live Cost column, market-adjusted), rounded to $100. ---
 // Uses the same financing rules as the buy modal (down payment >= 20% min,
 // rest on the loan, debt-cap gated, one undoable action, qty +1, ledger
 // lines carry their own notes so memos never desync from amounts).
-const UNCLE_BURT_HAY_PRICE = 7500;
+// Falls back to half of base ($7,500) when the hay price is unreadable.
+function uncleBurtPrice() {
+    try {
+        const btn = document.querySelector('.buy-btn[data-asset="hay"]');
+        const costCell = btn?.closest('tr')?.cells?.[3];
+        const text = costCell?.querySelector('.cost-price')?.textContent ?? costCell?.textContent ?? '';
+        const live = Math.round(parseFloat(String(text).replace(/,/g, '')) || 0);
+        if (live > 0) return Math.max(100, Math.round((live / 2) / 100) * 100);
+    } catch {}
+    return 7500;
+}
 function syncBurtInModal() {
     const b = document.getElementById('uncleBurtBtn');
     if (!b) return;
+    const price = uncleBurtPrice();
     const { down, loan, feasible } = (typeof burtHayBounds === 'function') ? burtHayBounds() : { down: 0, loan: 0, feasible: false };
     b.disabled = !feasible;
     b.classList.toggle('opacity-50', !feasible);
     b.classList.toggle('cursor-not-allowed', !feasible);
+    const label = b.querySelector('[data-burt-label]');
+    if (label) label.textContent = `Uncle Burt — hay $${price.toLocaleString()}`;
     b.title = feasible
-        ? `Event card: Uncle Burt sells 1 hay for a flat $7,500 ($${down.toLocaleString()} down + $${loan.toLocaleString()} loan)`
-        : 'Event card: Uncle Burt sells 1 hay for $7,500 — not affordable right now';
+        ? `Event card: Uncle Burt sells 1 hay for half the hay value ($${price.toLocaleString()}: $${down.toLocaleString()} down + $${loan.toLocaleString()} loan)`
+        : `Event card: Uncle Burt sells 1 hay for half the hay value ($${price.toLocaleString()}) — not affordable right now`;
 }
 function burtHayBounds() {
     updateTotals();
+    const price = uncleBurtPrice();
     const downPct = Math.min(100, Math.max(0, Number(roomEcon().downPct) || 0)) / 100;
     const debtRoom = Math.max(0, debtCap() - getCurrentLoanTotal());
-    const down = Math.ceil(UNCLE_BURT_HAY_PRICE * downPct);
-    const loan = Math.max(0, UNCLE_BURT_HAY_PRICE - down);
+    const down = Math.ceil(price * downPct);
+    const loan = Math.max(0, price - down);
     const loanOk = loan <= debtRoom;
     // Cash floor + down rule + debt cap From the same helpers the modal uses.
     const cash = getCurrentCashTotal();
-    return { down, loan, feasible: loanOk && cash >= down };
+    return { down, loan, feasible: loanOk && cash >= down, price };
 }
 function buyUncleBurtHay() {
     updateTotals();
-    const { down, loan, feasible } = burtHayBounds();
+    const { down, loan, feasible, price } = burtHayBounds();
     if (!feasible) {
         if (getCurrentCashTotal() < down) {
             showCashFloorWarning(down);
-            sayStatus(`Uncle Burt hay costs $7,500 — you need $${down.toLocaleString()} cash down.`);
+            sayStatus(`Uncle Burt hay costs $${price.toLocaleString()} — you need $${down.toLocaleString()} cash down.`);
         } else {
             sayStatus(`Debt cap $${debtCap().toLocaleString()} blocks the $${loan.toLocaleString()} loan leg of Uncle Burt's hay.`);
         }
@@ -6591,11 +6612,11 @@ function buyUncleBurtHay() {
     const cur = parseInt(hayCell.textContent || '0', 10) || 0;
     const cashBefore = ledgerLen('cash');
     const loanBefore = ledgerLen('loan');
-    addCashTransactionValue(-down, 'Uncle Burt — hay $7,500 down');
-    if (loan > 0) addLoanTransactionValue(loan, 'Uncle Burt — hay $7,500 loan');
+    addCashTransactionValue(-down, `Uncle Burt — hay $${price.toLocaleString()} down`);
+    if (loan > 0) addLoanTransactionValue(loan, `Uncle Burt — hay $${price.toLocaleString()} loan`);
     hayCell.textContent = String(cur + 1);
     pushUndoAction({
-        label: `Uncle Burt: bought 1 hay for $7,500 ($${down.toLocaleString()} down + $${loan.toLocaleString()} loan)`,
+        label: `Uncle Burt: bought 1 hay for $${price.toLocaleString()} ($${down.toLocaleString()} down + $${loan.toLocaleString()} loan)`,
         cash: ledgerLen('cash') - cashBefore,
         loan: ledgerLen('loan') - loanBefore,
         qty: { targetClass: 'qty-hay', delta: 1 }
@@ -6605,7 +6626,7 @@ function buyUncleBurtHay() {
     saveQuantitiesToLocalStorage();
     updateActionButtonStates();
     try { syncBurtInModal(); } catch {}
-    undoToast('Uncle Burt sold you 1 hay for $7,500');
+    undoToast(`Uncle Burt sold you 1 hay for $${price.toLocaleString()}`);
     return true;
 }
 
