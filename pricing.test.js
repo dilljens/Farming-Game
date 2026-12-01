@@ -18,6 +18,7 @@ import {
     driftDollars,
     earnedTotals,
     estateMult,
+    progEstateMult,
     eventDollars,
     eventSwings,
     eventWalk,
@@ -35,13 +36,13 @@ import {
 } from './pricing.js';
 
 test('rules default off and ignore unknown keys', () => {
-    const off = { seasons: false, rubberband: false, estate: false, balance: false, events: false, shufflerolls: false, showrolls: true, customecon: false, customharvest: false };
+    const off = { seasons: false, rubberband: false, estate: false, progestate: false, balance: false, events: false, shufflerolls: false, showrolls: true, customecon: false, customharvest: false };
     assert.deepEqual(normalizeRules(undefined), { ...off, econ: DEFAULT_ECON, harvest: DEFAULT_HARVEST, doubles: { on: true, min: 250000, mult: 2 }, tuning: DEFAULT_TUNING });
     assert.deepEqual(normalizeRules({ seasons: true, bogus: true, showrolls: false }), { ...off, seasons: true, showrolls: false, econ: DEFAULT_ECON, harvest: DEFAULT_HARVEST, doubles: { on: true, min: 250000, mult: 2 }, tuning: DEFAULT_TUNING });
 });
 
 test('retired market/scarcity keys are ignored, old rooms just lose the rule', () => {
-    const off = { seasons: false, rubberband: false, estate: false, balance: false, events: false, shufflerolls: false, showrolls: true, customecon: false, customharvest: false };
+    const off = { seasons: false, rubberband: false, estate: false, progestate: false, balance: false, events: false, shufflerolls: false, showrolls: true, customecon: false, customharvest: false };
     assert.deepEqual(normalizeRules({ market: true, scarcity: true, tuning: { market: 200, scarcity: 200 } }),
         { ...off, econ: DEFAULT_ECON, harvest: DEFAULT_HARVEST, doubles: { on: true, min: 250000, mult: 2 }, tuning: DEFAULT_TUNING });
 });
@@ -108,6 +109,38 @@ test('estate: tenth-percent per owned unit', () => {
     assert.equal(estateMult(0), 1);
     assert.equal(estateMult(3), 1.3);
     assert.equal(estateMult(-2), 1);
+});
+
+test('progressive estate: brackets steepen past average+2', () => {
+    assert.equal(progEstateMult(0), 1);
+    assert.equal(progEstateMult(-3), 1);
+    assert.equal(progEstateMult(1), 1.1, 'step 1 at base rate');
+    assert.equal(progEstateMult(2), 1.2, 'step 2 at base rate');
+    assert.equal(progEstateMult(3), 1.4, 'step 3 doubles: 1 + .1 + .1 + .2');
+    assert.equal(progEstateMult(4), 1.6, 'step 4 doubles: + .2 more');
+    assert.ok(Math.abs(progEstateMult(5) - 1.95) < 1e-9, 'step 5 at 3.5x: + .35 more');
+    assert.ok(Math.abs(progEstateMult(6) - 2.3) < 1e-9, 'step 6 at 3.5x: + .35 more');
+    // Cattle steps every 2 head: 5 head is 2 steps, both at base rate.
+    assert.equal(progEstateMult(5, 10, 2), 1.2);
+    // Tuned base scales every bracket: 20% base doubles everything.
+    assert.equal(progEstateMult(3, 20), 1.8);
+    assert.equal(progEstateMult(0, 0), 1, 'tuned to zero silences it');
+});
+
+test('progressive estate wins over flat estate when both ticked', () => {
+    const ctx = { rules: { estate: true, progestate: true }, myOwned: 5, players: 4 };
+    const r = computeMarketPrice(5000, 'farm', ctx);
+    assert.ok(Math.abs(r.mult - 1.95) < 1e-9);
+    assert.deepEqual(r.notes, ['prog estate ×1.95']);
+});
+
+test('progressive estate off by default, normalizes like other rules', () => {
+    assert.equal(normalizeRules({}).progestate, false);
+    const r = normalizeRules({ progestate: true });
+    assert.equal(r.progestate, true);
+    assert.equal(normalizeRules({ progestate: 'yes' }).progestate, false, 'truthy strings do not enable');
+    const t = normalizeTuning({ progestate: 999 });
+    assert.equal(t.progestate, 50, 'clamped to 50');
 });
 
 test('all rules off => base price, no notes', () => {
@@ -390,7 +423,7 @@ test('fresh rooms open at base: starting holdings move no rule', () => {
 });
 
 test('scenarios: every preset normalizes to playable rules', () => {
-    for (const key of ['standard', 'drought', 'bull', 'debtfree']) {
+    for (const key of ['standard', 'drought', 'bull', 'debtfree', 'catchup']) {
         const r = applyScenario(key);
         assert.equal(r.scenario, key, `${key} stamps its name`);
         // Every scenario prices every asset sanely for a mid-size room.
@@ -432,6 +465,15 @@ test('scenarios: debt-free means cash only', () => {
     const econ = activeEcon(free);
     assert.equal(econ.debtCap, 0, 'no borrowing room');
     assert.equal(econ.downPct, 100, 'everything is full down payment');
+});
+
+test('scenarios: catch-up pairs progressive estate with rubber-band', () => {
+    const c = applyScenario('catchup');
+    assert.ok(c.progestate && c.rubberband, 'catch-up enables both comeback rules');
+    assert.ok(!c.customecon && !c.customharvest, 'money/harvest stay standard');
+    assert.deepEqual(activeEcon(c), DEFAULT_ECON);
+    // Progressive bites harder than flat at the same step count.
+    assert.ok(progEstateMult(5) > estateMult(5), '5 steps over: progressive costs more');
 });
 
 test('scenarios: badge names presets, standard, and custom', () => {
@@ -502,7 +544,7 @@ test('tuning defaults to classic values and clamps into range', () => {
     assert.deepEqual(normalizeTuning(undefined), DEFAULT_TUNING);
     assert.deepEqual(normalizeTuning({}), DEFAULT_TUNING);
     const t = normalizeTuning({ seasons: 0, balance: 999, rubberband: 30, estate: 50, events: 0 });
-    assert.deepEqual(t, { seasons: 0, balance: 200, rubberband: 30, estate: 50, events: 0 });
+    assert.deepEqual(t, { seasons: 0, balance: 200, rubberband: 30, estate: 50, progestate: 10, events: 0 });
     assert.deepEqual(normalizeTuning({ rubberband: -5, estate: 'bogus', events: 51 }),
         { ...DEFAULT_TUNING, rubberband: 0, estate: 10, events: 50 });
 });

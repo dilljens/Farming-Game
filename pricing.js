@@ -15,6 +15,11 @@
 //   estate     your Nth unit costs base * (1 + 0.1 * owned) — crops per
 //              earned unit, cattle per 2 head, farms/equipment per unit.
 //              Crops/Harvester/Tractor/Cows (ridges already scale per unit).
+//   progestate OFF by default. Same base as estate, but the surcharge
+//              steepens past room-average+2: steps 1-2 at the tuned %,
+//              steps 3-4 at 2x, step 5+ at 3.5x. The leader's 8th farm
+//              costs ~2x the trailer's 3rd. Mutually exclusive with
+//              estate (progressive wins when both are ticked).
 //   balance    demand tickets across Hay/Grain/Fruit: deviation from the
 //              even split maps to $500 per unit, ticketed to $100 steps and
 //              capped at ±$1000. Crowded crops premium, ignored ones discount.
@@ -47,7 +52,7 @@
 // hay only ever discounts. Every other asset may rise above base.
 // Player-to-player trades are negotiated and never adjusted.
 
-export const RULE_KEYS = ['seasons', 'rubberband', 'estate', 'balance', 'events', 'shufflerolls', 'showrolls', 'customecon', 'customharvest'];
+export const RULE_KEYS = ['seasons', 'rubberband', 'estate', 'progestate', 'balance', 'events', 'shufflerolls', 'showrolls', 'customecon', 'customharvest'];
 
 // Assets each rule touches. Cows/ridges: cost is bonus-driven in the modal;
 // rubberband still applies there, the rest leave ridges alone.
@@ -71,6 +76,9 @@ export const MAX_MULT = 3;
 export const ROUND_TO = 100; // prices tick in $100 steps, never faster
 // Crops never add past 1.5x no matter how rules stack — seasons and
 // estate add together, but the combined crop multiplier stops here.
+// (Flat estate alone rarely reaches it; progressive estate is the rule
+// that earns this cap — a runaway hay baron still pays at most 1.5x on
+// crops, the pain lands on farms/equipment/cattle instead.)
 export const CROP_MAX_MULT = 1.5;
 
 export function normalizeRules(rules) {
@@ -141,7 +149,7 @@ export function activeHarvest(rules) {
 // existing rooms price exactly as before.
 export const DEFAULT_TUNING = {
     seasons: 100, balance: 100,
-    rubberband: 10, estate: 10, events: 50
+    rubberband: 10, estate: 10, progestate: 10, events: 50
 };
 
 export function normalizeTuning(tuning) {
@@ -151,6 +159,7 @@ export function normalizeTuning(tuning) {
         balance: clampNum(src.balance, 0, 200, DEFAULT_TUNING.balance),
         rubberband: clampNum(src.rubberband, 0, 30, DEFAULT_TUNING.rubberband),
         estate: clampNum(src.estate, 0, 50, DEFAULT_TUNING.estate),
+        progestate: clampNum(src.progestate, 0, 50, DEFAULT_TUNING.progestate),
         events: clampNum(src.events, 0, 50, DEFAULT_TUNING.events)
     };
 }
@@ -191,6 +200,17 @@ export const SCENARIOS = {
         blurb: 'No loans at all: 100% down, cash only. Slow and steady wins.',
         flags: { customecon: true },
         econ: { debtCap: 0, interestPct: 0, downPct: 100 },
+        harvest: { ...DEFAULT_HARVEST }
+    },
+    // Catch-up room: same money as Standard, but the progressive estate tax
+    // bites runaway leaders while rubber-band gives the trailer a discount.
+    // The recommended first try at the comeback problem — one box, no
+    // number tuning needed.
+    catchup: {
+        label: 'Catch-Up',
+        blurb: 'Standard money, but runaway leaders pay steep estate taxes while the trailer gets a discount. Closest games.',
+        flags: { progestate: true, rubberband: true },
+        econ: { ...DEFAULT_ECON },
         harvest: { ...DEFAULT_HARVEST }
     }
 };
@@ -357,6 +377,21 @@ export function estateMult(owned, pct = DEFAULT_TUNING.estate, per = 1) {
     const step = Math.max(1, Math.floor(Number(per) || 1));
     const n = Math.max(0, Math.floor((Number(owned) || 0) / step));
     return 1 + (clampNum(pct, 0, 50, DEFAULT_TUNING.estate) / 100) * n;
+}
+
+// Progressive estate brackets: the first two steps over room-average pay
+// the tuned %, the next two pay double, step 5+ pays 3.5x. Worked example
+// at 10%: steps = +10/+10/+20/+20/+35... — the leader's 5th step over
+// average costs ~2x the trailer's 1st. Pure and deterministic like estateMult.
+export function progEstateMult(owned, pct = DEFAULT_TUNING.estate, per = 1) {
+    const step = Math.max(1, Math.floor(Number(per) || 1));
+    const n = Math.max(0, Math.floor((Number(owned) || 0) / step));
+    const p = clampNum(pct, 0, 50, DEFAULT_TUNING.estate) / 100;
+    let extra = 0;
+    for (let s = 1; s <= n; s++) {
+        extra += p * (s <= 2 ? 1 : s <= 4 ? 2 : 3.5);
+    }
+    return 1 + extra;
 }
 
 // --- Boom & bust: per-crop random walks stepped by room harvests ---
@@ -564,15 +599,19 @@ export function computeMarketPrice(base, asset, ctx = {}) {
         if (m > 1) notes.push(`leader tax ${fmtMult(m)}`);
         else if (m < 1) notes.push(`trailer aid ${fmtMult(m)}`);
     }
-    if (rules.estate && ESTATE_ASSETS.includes(key)) {
+    if ((rules.estate || rules.progestate) && ESTATE_ASSETS.includes(key)) {
         // Crops count earned units only — the starting hay+grain grant never
         // pays estate (fresh rooms stay at base). Cattle steps every 2 head.
+        // Progressive wins when both boxes are ticked (one surcharge, not two).
+        const prog = !!rules.progestate;
         const owned = BALANCE_ASSETS.includes(key)
             ? Math.max(0, (Number(ctx.myOwned) || 0) - (STARTING_HOLDINGS[key] || 0))
             : ctx.myOwned;
-        const m = estateMult(owned, tuning.estate, key === 'cows' ? 2 : 1);
+        const m = prog
+            ? progEstateMult(owned, tuning.progestate, key === 'cows' ? 2 : 1)
+            : estateMult(owned, tuning.estate, key === 'cows' ? 2 : 1);
         mults.push(m);
-        if (m > 1) notes.push(`estate ${fmtMult(m)}`);
+        if (m > 1) notes.push(`${prog ? 'prog estate' : 'estate'} ${fmtMult(m)}`);
     }
     // Random-walk dollars live outside the mults (added to the price, not
     // multiplied) so every step is a flat $100 ticket.

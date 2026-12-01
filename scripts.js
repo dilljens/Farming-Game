@@ -2431,13 +2431,14 @@ async function finishMakeRoom(rules) {
 // + number sliders/boxes, all rendering from the pricing.js sources of truth.
 // A preset fills the whole form; any hand edit flips the scenario to Custom.
 const RULE_LABELS = {
-    seasons: 'Seasons', rubberband: 'Rubber-band', estate: 'Estate',
+    seasons: 'Seasons', rubberband: 'Rubber-band', estate: 'Estate', progestate: 'Progressive estate',
     balance: 'Balance', events: 'Boom&Bust', shufflerolls: 'Fixed rolls', showrolls: 'Show rolls', customecon: 'Economy', customharvest: 'Harvest'
 };
 const RULE_DESCRIPTIONS = {
     seasons: 'Prices start normal and walk up and down as the room harvests: each crop runs its own cycle sized by player count, peaking at +25%.',
     rubberband: 'Once the room leader passes $70k net worth, the leader pays extra and the trailer saves on everything.',
     estate: 'Adds a shared surcharge: crops per unit and farms/equipment per unit owned past the starting grant, cattle per 2 head — all off room-average ownership.',
+    progestate: 'Same base as Estate but the surcharge steepens past room-average+2: steps 1–2 at the tuned %, steps 3–4 double, step 5+ triple-plus. The leader\'s 8th farm costs ~2x the trailer\'s 3rd. Wins over Estate if both are ticked.',
     balance: 'Crowded crops cost up to $1,000 over base in $100 tickets; ignored ones discount the same way. Hay caps at $20k, fruit floors at $20k.',
     events: 'Each crop walks its own random path: every room harvest moves a crop ±$100, zero-sum across crops and capped. Over-held crops also drift down and under-held crops drift up ($100 tickets, up to ±$500).',
     shufflerolls: 'Fixed tables: roll 1 always pays worst, roll 6 best — same classic order every payout, no re-deal. Off (default) = shuffled tables, re-dealt after every collected payout.',
@@ -2457,6 +2458,7 @@ const RULE_TUNING_SPECS = {
     seasons: { label: 'Effect strength', min: 0, max: 200, step: 10, def: 100, desc: 'How hard the harvest wave swings prices. 100% is classic; 0% holds everything at base.' },
     rubberband: { label: 'Leader tax / trailer aid', min: 0, max: 30, step: 1, def: 10, suffix: '%', desc: 'Kept for legacy room settings; individual price differences are disabled so all players see the same costs.' },
     estate: { label: 'Shared extra cost per unit', min: 0, max: 50, step: 5, def: 10, suffix: '%', desc: 'Adds the same surcharge to everyone: crops and farms/equipment per owned unit past the starting grant, cattle per 2 head, all off room-average ownership.' },
+    progestate: { label: 'Base extra cost per unit', min: 0, max: 50, step: 5, def: 10, suffix: '%', desc: 'Base % for steps 1–2 over room average; steps 3–4 pay double, step 5+ pays 3.5x. Steepens the comeback slope for runaway leaders.' },
     balance: { label: 'Effect strength', min: 0, max: 200, step: 10, def: 100, desc: 'How hard demand pushes in $100 tickets (100% = up to ±$1,000). 0% silences it.' },
     events: { label: 'Max walk swing', min: 0, max: 50, step: 5, def: 50, suffix: '%', desc: 'Farthest a crop\u2019s walk may stray from base. Still zero-sum — one crop\u2019s boom is funded by the others\u2019 busts.' }
 };
