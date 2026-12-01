@@ -634,17 +634,40 @@ export function computeMarketPrice(base, asset, ctx = {}) {
 
     if (mults.length === 0 && walkDollars === 0 && drift === 0 && demand === 0) return { price: Math.round(Number(base) || 0), mult: 1, notes };
     const b = Number(base) || 0;
+    // Mults add (never multiply each other) so seasons + rubber-band +
+    // estate stay legible: 1.25 + 1.1 + 1.3 reads as +65%, not ×1.8. The
+    // dollar terms (boom/bust/drift/demand) apply after, flat.
     let mult = Math.min(MAX_MULT, Math.max(MIN_MULT, 1 + mults.reduce((s, m) => s + (m - 1), 0)));
-    // Crops stop at 1.5x combined, however seasons and estate stack.
+    // Crops stop at 1.5x combined, however seasons and estate stack — the
+    // cap keeps crop quotes inside one glance (1.33x on $15k hay is $20k,
+    // the ceiling). Non-crops run to the 3x global clamp: equipment and
+    // cattle are the pressure valve when prog estate bites, and the tax
+    // keeps biting without bound (the ×N note names the true rate) — the
+    // quote just stops pretending it can be paid past 3x base.
     if (BALANCE_ASSETS.includes(key)) mult = Math.min(mult, CROP_MAX_MULT);
+    const rawMult = mult;
     // Hay ceiling / fruit floor, expressed against this asset's own base so
     // the caps stay exact: hay never past $20k, fruit never under $20k.
     if (key === 'hay' && b > 0) mult = Math.min(mult, HAY_CEILING / b);
     if (key === 'fruit' && b > 0) mult = Math.max(mult, FRUIT_FLOOR / b);
+    // When the mult slams into the 3x global clamp, flat dollars sized for
+    // the early game ($100 steps, $1k tickets) are noise on a maxed quote —
+    // fade them out past 2.5x so the capped number reads clean. Seasons and
+    // estate keep full voice; only the dollar terms quiet down.
+    if (mult >= 2.5 && (walkDollars !== 0 || drift !== 0 || demand !== 0)) {
+        const fade = Math.max(0, (MAX_MULT - mult) / (MAX_MULT - 2.5));
+        walkDollars = Math.round(walkDollars * fade);
+        drift = Math.round(drift * fade);
+        demand = Math.round(demand * fade);
+    }
     let price = roundPrice(b * mult + walkDollars + drift + demand);
     // The dollar terms move after the mult, so the caps re-apply to the
     // final price (a hay spike or sub-floor fruit can never leak through).
     if (key === 'hay') price = Math.min(price, HAY_CEILING);
     if (key === 'fruit') price = Math.max(price, FRUIT_FLOOR);
-    return { price, mult, notes };
+    // Pinned quotes still report the uncapped mult so the Cost-column note
+    // reads honestly: 'Market ×3.00 (maxed · prog estate ×5.45)' instead of
+    // a ×2.1 that doesn't reproduce the $15,000 price.
+    if (mult >= MAX_MULT && rawMult >= MAX_MULT) notes.push('maxed');
+    return { price, mult: rawMult, notes };
 }
