@@ -1551,7 +1551,7 @@ let latestLeaderboardData = [];
 // same colour on the net-worth line, the rolls-over-time dots, and the luck
 // bins. Same roster => same colors on every client (hashing names alone
 // clustered greens, so index into a fixed categorical set instead).
-const PLAYER_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#0ea5e9', '#f43f5e'];
+const PLAYER_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#0ea5e9', '#f43f5e', '#84cc16', '#f97316', '#06b6d4', '#eab308'];
 function playerColor(name) {
     const s = String(name || '?');
     let h = 0;
@@ -1985,12 +1985,35 @@ function luckEntries() {
             const rolls = (rollLog || []).filter(r => Number(r.v) >= 1 && Number(r.v) <= 6);
             return rolls.length ? [{ username: myPlayerName(), rolls }] : [];
         }
-        return data
-            .map((d) => ({ username: d.username || '?', rolls: (d.rollLog || d.rolls || []).filter(r => Number(r.v) >= 1 && Number(r.v) <= 6) }))
-            .filter((p) => p.rolls.length > 0);
+        // Keep every rostered player — even zero-roll ones — so the chart
+        // never silently drops someone (missing log reads as no data, not
+        // as absent). Per-player filtering happens in fillLuckPlayerSelect.
+        return data.map((d) => ({ username: d.username || '?', rolls: (d.rollLog || d.rolls || []).filter(r => Number(r.v) >= 1 && Number(r.v) <= 6) }));
     }
     const rolls = (src.rolls || []).filter(r => Number(r.v) >= 1 && Number(r.v) <= 6);
     return rolls.length ? [{ username: 'Archived rolls', rolls }] : [];
+}
+function luckFilterName() {
+    try { return document.getElementById('luckPlayerSelect')?.value || 'all'; } catch { return 'all'; }
+}
+function fillLuckPlayerSelect(players) {
+    const sel = document.getElementById('luckPlayerSelect');
+    if (!sel) return;
+    const keep = sel.value || 'all';
+    sel.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = 'all';
+    all.textContent = players.length > 1 ? `Everyone (${players.length})` : 'Everyone';
+    sel.appendChild(all);
+    const withRolls = players.filter(p => p.rolls.length > 0);
+    const zeros = players.filter(p => p.rolls.length === 0);
+    for (const p of [...withRolls, ...zeros]) {
+        const opt = document.createElement('option');
+        opt.value = p.username;
+        opt.textContent = p.rolls.length ? `${p.username} (${p.rolls.length})` : `${p.username} (no rolls)`;
+        sel.appendChild(opt);
+    }
+    sel.value = [...sel.options].some(o => o.value === keep) ? keep : 'all';
 }
 function luckScore(counts) {
     const total = counts.reduce((a, b) => a + b, 0);
@@ -2010,7 +2033,10 @@ function myPlayerName() {
 // player, colored by the shared palette so names match across charts.
     const canvas1 = document.getElementById('rollChart');
     if (canvas1 && typeof Chart !== 'undefined') {
-        const sets = players.map((p) => ({
+        fillLuckPlayerSelect(players);
+        const only = luckFilterName();
+        const shown = only === 'all' ? players : players.filter(p => p.username === only);
+        const sets = shown.filter(p => p.rolls.length > 0).map((p) => ({
             label: p.username,
             data: p.rolls.map(r => ({ x: Number(r.t) || 0, y: Number(r.v) })),
             backgroundColor: playerColor(p.username),
@@ -2048,7 +2074,9 @@ function myPlayerName() {
     // rolls dots, and the net-worth line the same color.
     const canvas2 = document.getElementById('rollFreqChart');
     if (canvas2 && typeof Chart !== 'undefined') {
-        const luckSets = players.map((p) => {
+        const only = luckFilterName();
+        const shown = only === 'all' ? players : players.filter(p => p.username === only);
+        const luckSets = shown.map((p) => {
             const counts = [1, 2, 3, 4, 5, 6].map(v => p.rolls.filter(r => Number(r.v) === v).length);
             return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score: luckScore(counts), n: p.rolls.length };
         });
@@ -2073,12 +2101,20 @@ function myPlayerName() {
             rollFreqChart.update('none');
         }
         try {
-            const line = luckSets.map(p => `${p.label}: ${p.n} rolls, luck ${p.score >= 0 ? '+' : ''}${p.score.toFixed(2)}`).join('   ·   ');
+            // Single-player view with no rolls: say so instead of printing
+            // a bare axis. Everyone-view with nobody rolled: same.
             const cap = document.getElementById('rollFreqCaption');
-            if (cap) cap.textContent = luckSets.length ? line : 'No rolls logged yet.';
+            if (cap) {
+                if (!luckSets.length) cap.textContent = 'No rolls logged yet.';
+                else if (luckSets.length === 1 && luckSets[0].n === 0) cap.textContent = `${luckSets[0].label} has no rolls logged yet — roll the dice or pick Everyone.`;
+                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${p.n} rolls, luck ${p.score >= 0 ? '+' : ''}${p.score.toFixed(2)}`).join('   ·   ') || 'No rolls logged yet.';
+            }
         } catch {}
     }
 }
+document.getElementById('luckPlayerSelect')?.addEventListener('change', () => {
+    try { refreshRollCharts(); } catch {}
+});
 document.getElementById('chartGameSelect')?.addEventListener('change', () => {
     // Rebuild the net-worth chart for the chosen game, then the roll charts.
     try { if (progressChart) { progressChart.destroy(); progressChart = null; } } catch {}

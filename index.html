@@ -381,6 +381,10 @@
           <div class="chart-main-wrap"><canvas id="progressChart"></canvas></div>
           <!-- What was rolled, and how lucky it was — per player -->
           <div class="chart-mini-title">Rolls — what came up, and when (one color per player)</div>
+          <div class="leaderboard-header" style="margin-top:6px">
+            <label class="text-xs text-gray-500" for="luckPlayerSelect">Luck for</label>
+            <select id="luckPlayerSelect" class="lb-toggle-btn" title="Show luck for one player or everyone"></select>
+          </div>
           <div class="chart-mini-wrap"><canvas id="rollChart"></canvas></div>
           <div class="chart-mini-title">Luck — roll frequency per player (tall 5s/6s = hot)</div>
           <div class="chart-mini-wrap chart-mini-tall"><canvas id="rollFreqChart"></canvas></div>
