@@ -3172,8 +3172,8 @@ function paintRollColumn() {
         if (cell) cell.classList.add('is-roll-col');
     });
 }
-// Mark the rolled number without needing the digital dice — tapping a 1-6
-// header or settling a digital roll both land here.
+// Record the rolled number: the digital dice settles here, and real-dice
+// players roll physically then tap the payout directly.
 function setRollColumn(n) {
     const table = document.querySelector('.roll-table');
     if (!table) return;
@@ -6151,13 +6151,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
                     btn = btn.closest('button.roll-cell-button');
                 }
                 
-                // Tapping a 1-6 header marks the rolled number (for real
-                // dice or a re-mark) — no payout, just the highlight.
-                const header = e.target.closest?.('th[data-roll]');
-                if (header) {
-                    try { setRollColumn(header.dataset.roll); } catch {}
-                    return;
-                }
                 if (!btn || !btn.classList.contains('roll-cell-button')) {
                     return;
                 }

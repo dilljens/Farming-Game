@@ -390,17 +390,6 @@ input[type="number"] {
 .roll-table th.is-roll-col {
     background-color: #fbbf24;
 }
-/* 1-6 headers are tappable: real-dice players mark their rolled number. */
-.roll-table tr:first-child th[data-roll] {
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
-}
-.roll-table tr:first-child th[data-roll]:active {
-    background-color: #fbbf24;
-}
 .roll-table td.is-roll-col button.roll-cell-button {
     background-color: #fef3c7;
     border-color: #f59e0b;
@@ -716,8 +705,8 @@ input, .editable {
     .roll-table tr:not(:first-child) td:first-child {
         font-size: 12px;
     }
-    /* 1-6 headers are thumb targets for marking real-dice rolls. */
-    .roll-table tr:first-child th[data-roll] {
+    /* 1-6 headers stay readable tap-adjacent cells, not tap targets. */
+    .roll-table tr:first-child th:not(:first-child) {
         padding: 12px 2px;
         font-size: 15px;
     }
