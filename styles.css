@@ -345,6 +345,11 @@ input[type="number"] {
     padding: 4px;
 } */
 
+.roll-table {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
 .roll-table th {
     background-color: #7c5a2e;
     color: #fdf6e7;
@@ -365,6 +370,8 @@ input[type="number"] {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .roll-table button.roll-cell-button:hover {
