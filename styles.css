@@ -1435,6 +1435,29 @@ body[data-theme="dark"] #rollDealBanner {
 body[data-theme="dark"] .leaderboard-header,
 body[data-theme="dark"] .lb-view-toggle { color: #f8f0dd; }
 body[data-theme="dark"] #tradeInboxHint { color: #d6c298; }
+/* Trade buttons keep their light-mode identity in the dark: purple buy,
+   green sell, amber auction — all with readable text and borders. */
+body[data-theme="dark"] #customBuyBtn {
+    background: linear-gradient(180deg, #7c3aed, #5b21b6);
+    border: 1px solid #8b5cf6;
+    color: #f5f3ff;
+}
+body[data-theme="dark"] #customBuyBtn:hover { background: linear-gradient(180deg, #8b5cf6, #6d28d9); }
+body[data-theme="dark"] #customBuyBtn:active { background: #4c1d95; }
+body[data-theme="dark"] #customSellBtn {
+    background: linear-gradient(180deg, #15803d, #14532d);
+    border: 1px solid #22c55e;
+    color: #f0fdf4;
+}
+body[data-theme="dark"] #customSellBtn:hover { background: linear-gradient(180deg, #16a34a, #166534); }
+body[data-theme="dark"] #customSellBtn:active { background: #052e16; }
+body[data-theme="dark"] #auctionBtn {
+    background: linear-gradient(180deg, #fcd34d, #d97706);
+    border: 1px solid #fbbf24;
+    color: #451a03;
+}
+body[data-theme="dark"] #auctionBtn:hover { background: linear-gradient(180deg, #fde68a, #f59e0b); }
+body[data-theme="dark"] #auctionBtn:active { background: #92400e; color: #fef3c7; }
 /* Entry form — the modal (white in light) becomes a dark card. */
 body[data-theme="dark"] .entry-cell { color: inherit; }
 /* Legacy slate night rules below are superseded by the barn-night
