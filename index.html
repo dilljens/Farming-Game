@@ -107,7 +107,7 @@
                           <li><strong>Estate</strong> — adds a shared surcharge: crops/farms/equipment per owned unit past the starting grant, cattle per 2 head, all off room averages.</li>
                           <li><strong>Balance</strong> — crowded crops cost up to $1,000 over base in $100 tickets; ignored ones discount the same way. Hay (base $15,000) caps at $20,000; fruit (base $25,000) floors at $20,000.</li>
                           <li><strong>Boom&amp;Bust</strong> — each crop walks its own random path: every room harvest moves a crop ±$100, zero-sum across crops and capped at ±50% of base. Same walk on every device. Off-average crops drift back in $100 tickets up to ±$500.</li>
-                          <li><strong>Shuffle rolls</strong> — each crop's roll table is randomly reordered (best payout can be any roll 1-6), reshuffled after every collected payout. Works with real dice: tap the 1–6 header for the number rolled, then tap the payout.</li>
+                          <li><strong>Fixed rolls</strong> — tick for classic tables: roll 1 always pays worst, roll 6 best, every payout, no re-deal. Unticked (default) = shuffled tables, re-dealt after every collected payout.</li>
                           <li><strong>Show rolls</strong> — host choice, set only in room setup or Room Settings: ON shows every payout on the roll table; OFF keeps values masked (•••) until a player taps one.</li>
                           <li><strong>Economy</strong> — enables the host's economy numbers below (unticked = standard $50k loan cap, 10% interest, 20% min down).</li>
                           <li><strong>Harvest</strong> — enables the host's harvest numbers below (unticked = standard hay tiers and equipment bonuses).</li>
@@ -379,10 +379,10 @@
           </div>
           <!-- Scroll to zoom, drag to pan, pinch on touch devices -->
           <div class="chart-main-wrap"><canvas id="progressChart"></canvas></div>
-          <!-- What was rolled, and how lucky it was -->
-          <div class="chart-mini-title">Rolls — what came up, and when</div>
+          <!-- What was rolled, and how lucky it was — per player -->
+          <div class="chart-mini-title">Rolls — what came up, and when (one color per player)</div>
           <div class="chart-mini-wrap"><canvas id="rollChart"></canvas></div>
-          <div class="chart-mini-title">Roll frequency — one set per player, high rolls are lucky</div>
+          <div class="chart-mini-title">Luck — roll frequency per player (tall 5s/6s = hot)</div>
           <div class="chart-mini-wrap chart-mini-tall"><canvas id="rollFreqChart"></canvas></div>
           <div id="rollFreqCaption" class="chart-mini-caption"></div>
         </div>

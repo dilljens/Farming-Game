@@ -322,6 +322,15 @@ function startRoomDocListener() {
         // Number settings (econ/harvest) also ride the room doc: re-derive
         // interest, buy bounds, and roll payouts so guests follow the host.
         try { updateTotals(); } catch {}
+        // Fixed/shuffle mode switch: fixed mode restores the classic
+        // order, shuffle mode keeps the live deal (re-dealt per payout).
+        try {
+            if (fixedRollsOn()) liveRollValues = baseRollOrder();
+            else if (!liveRollValues || !Object.keys(liveRollValues).length) {
+                liveRollValues = {};
+                for (const k of Object.keys(BASE_ROLL_VALUES)) liveRollValues[k] = shuffleRollsRandom(BASE_ROLL_VALUES[k]);
+            }
+        } catch {}
         try { populateRollTable(); } catch {}
         // Room visibility rule rides the same doc: repaint so everyone
         // follows the host with no refresh.
@@ -1962,11 +1971,12 @@ let rollFreqChart = null;
 const ROLL_LABELS = ['1', '2', '3', '4', '5', '6'];
 function refreshRollCharts() {
     const src = currentChartSource();
-    const rolls = (src.rolls || []).filter(r => Number(r.v) >= 1 && Number(r.v) <= 6);
     const ink = chartInk();
+    const players = luckEntries();
+    // Rolls over time: one dot per roll, y = face value.
     // Per-player luck: who is actually rolling hot? In the live game the roster
-// carries each player's own log (synced in their board doc); past archived
-// games only hold this device's rolls, so the chart says whose they are.
+    // carries each player's own log (synced in their board doc); past archived
+    // games only hold this device's rolls, so the chart says whose they are.
 function luckEntries() {
     const src = currentChartSource();
     if (src.current) {
@@ -1996,15 +2006,14 @@ function myPlayerName() {
         return n && n !== 'Enter name' ? n : 'You';
     } catch { return 'You'; }
 }
-// Rolls over time: one dot per roll, y = face value.
+// Rolls over time: one dot per roll, y = face value — one dataset per
+// player, colored by the shared palette so names match across charts.
     const canvas1 = document.getElementById('rollChart');
     if (canvas1 && typeof Chart !== 'undefined') {
-        const roster = players.length ? players.map(p => p.username) : ['no rolls yet'];
-        const palette = (i) => playerColor(roster[i]);
-        const sets = players.map((p, i) => ({
+        const sets = players.map((p) => ({
             label: p.username,
             data: p.rolls.map(r => ({ x: Number(r.t) || 0, y: Number(r.v) })),
-            backgroundColor: palette(i),
+            backgroundColor: playerColor(p.username),
             pointRadius: 3
         }));
         if (!rollChart) {
@@ -2013,7 +2022,7 @@ function myPlayerName() {
                 data: { datasets: sets.length ? sets : [{ label: 'no rolls yet', data: [] }] },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
+                    plugins: { legend: { display: true, labels: { color: ink.text, boxWidth: 12 } }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
                     scales: {
                         x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { color: ink.grid } },
                         y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, callback: (v) => ROLL_LABELS[Math.round(v) - 1] || '' }, grid: { color: ink.grid } }
@@ -2032,13 +2041,16 @@ function myPlayerName() {
             rollChart.update('none');
         }
     }
-    // Luck: one bar set per player — high-roll count minus low-roll count
-    // (6s minus 1s), so a bar above zero rolled lucky and below rolled cold.
+    // Luck: per-player frequency bins across faces 1-6 — the shape shows
+    // who rolled hot (tall 5s/6s) vs cold. Caption carries the luck score
+    // ((avg face − 3.5) / 2.5, so an honest die scores ~0). One dataset per
+    // player, so the legend names them — playerColor keeps the bar, the
+    // rolls dots, and the net-worth line the same color.
     const canvas2 = document.getElementById('rollFreqChart');
     if (canvas2 && typeof Chart !== 'undefined') {
-        const luckSets = players.map((p, i) => {
+        const luckSets = players.map((p) => {
             const counts = [1, 2, 3, 4, 5, 6].map(v => p.rolls.filter(r => Number(r.v) === v).length);
-            return { label: p.username, data: counts, backgroundColor: palette(i), score: luckScore(counts), n: p.rolls.length };
+            return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score: luckScore(counts), n: p.rolls.length };
         });
         luckSets.sort((a, b) => b.score - a.score);
         if (!rollFreqChart) {
@@ -2047,7 +2059,7 @@ function myPlayerName() {
                 data: { labels: ROLL_LABELS, datasets: luckSets.map(({ label, data, backgroundColor }) => ({ label, data, backgroundColor })) },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
+                    plugins: { legend: { display: true, labels: { color: ink.text, boxWidth: 12 } }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
                     scales: {
                         x: { ticks: { color: ink.text }, grid: { display: false } },
                         y: { beginAtZero: true, ticks: { color: ink.text, precision: 0 }, grid: { color: ink.grid } }
@@ -2085,26 +2097,31 @@ function chartInk() {
 }
 // Repaint an existing chart after a theme switch.
 function repaintChartForTheme() {
-    if (!progressChart) return;
     const ink = chartInk();
-    const opt = progressChart.options || {};
-    try {
-        if (opt.plugins?.legend?.labels) opt.plugins.legend.labels.color = ink.text;
-        if (opt.plugins?.tooltip) {
-            opt.plugins.tooltip.backgroundColor = ink.tooltipBg;
-            opt.plugins.tooltip.titleColor = ink.tooltipText;
-            opt.plugins.tooltip.bodyColor = ink.tooltipText;
-        }
-        if (opt.scales?.x) {
-            if (opt.scales.x.ticks) opt.scales.x.ticks.color = ink.text;
-            if (opt.scales.x.title) opt.scales.x.title.color = ink.text;
-        }
-        if (opt.scales?.y) {
-            if (opt.scales.y.ticks) opt.scales.y.ticks.color = ink.text;
-            if (opt.scales.y.grid) opt.scales.y.grid.color = ink.grid;
-        }
-        progressChart.update('none');
-    } catch {}
+    const paint = (chart) => {
+        if (!chart) return;
+        const opt = chart.options || {};
+        try {
+            if (opt.plugins?.legend?.labels) opt.plugins.legend.labels.color = ink.text;
+            if (opt.plugins?.tooltip) {
+                opt.plugins.tooltip.backgroundColor = ink.tooltipBg;
+                opt.plugins.tooltip.titleColor = ink.tooltipText;
+                opt.plugins.tooltip.bodyColor = ink.tooltipText;
+            }
+            if (opt.scales?.x) {
+                if (opt.scales.x.ticks) opt.scales.x.ticks.color = ink.text;
+                if (opt.scales.x.title) opt.scales.x.title.color = ink.text;
+            }
+            if (opt.scales?.y) {
+                if (opt.scales.y.ticks) opt.scales.y.ticks.color = ink.text;
+                if (opt.scales.y.grid) opt.scales.y.grid.color = ink.grid;
+            }
+            chart.update('none');
+        } catch {}
+    };
+    paint(progressChart);
+    paint(rollChart);
+    paint(rollFreqChart);
 }
 function showLeaderboardView(view) {
     const tableWrap = document.getElementById('leaderboardTableWrap');
@@ -2376,7 +2393,7 @@ async function finishMakeRoom(rules) {
 // A preset fills the whole form; any hand edit flips the scenario to Custom.
 const RULE_LABELS = {
     seasons: 'Seasons', rubberband: 'Rubber-band', estate: 'Estate',
-    balance: 'Balance', events: 'Boom&Bust', shufflerolls: 'Shuffle rolls', showrolls: 'Show rolls', customecon: 'Economy', customharvest: 'Harvest'
+    balance: 'Balance', events: 'Boom&Bust', shufflerolls: 'Fixed rolls', showrolls: 'Show rolls', customecon: 'Economy', customharvest: 'Harvest'
 };
 const RULE_DESCRIPTIONS = {
     seasons: 'Prices start normal and walk up and down as the room harvests: each crop runs its own cycle sized by player count, peaking at +25%.',
@@ -2384,7 +2401,7 @@ const RULE_DESCRIPTIONS = {
     estate: 'Adds a shared surcharge: crops per unit and farms/equipment per unit owned past the starting grant, cattle per 2 head — all off room-average ownership.',
     balance: 'Crowded crops cost up to $1,000 over base in $100 tickets; ignored ones discount the same way. Hay caps at $20k, fruit floors at $20k.',
     events: 'Each crop walks its own random path: every room harvest moves a crop ±$100, zero-sum across crops and capped. Over-held crops also drift down and under-held crops drift up ($100 tickets, up to ±$500).',
-    shufflerolls: 'Tables reshuffle after every collected payout: the same six payouts per crop in a fresh random order each time — any roll 1-6 can pay best or worst.',
+    shufflerolls: 'Fixed tables: roll 1 always pays worst, roll 6 best — same classic order every payout, no re-deal. Off (default) = shuffled tables, re-dealt after every collected payout.',
     showrolls: 'Show every payout on the roll table. Off = values stay masked (•••) until a player taps one. Applies to the whole room.',
     customecon: 'Enables your economy numbers below (unticked = $50k cap, 10% interest, 20% down).',
     customharvest: 'Enables your harvest numbers below (unticked = standard hay tiers and equipment bonus).'
@@ -2702,6 +2719,13 @@ async function saveRoomSettings(rules) {
         updateScenarioBadge();
         refreshPriceCells();
         updateTotals();
+        try {
+            if (fixedRollsOn()) liveRollValues = baseRollOrder();
+            else if (!liveRollValues || !Object.keys(liveRollValues).length) {
+                liveRollValues = {};
+                for (const k of Object.keys(BASE_ROLL_VALUES)) liveRollValues[k] = shuffleRollsRandom(BASE_ROLL_VALUES[k]);
+            }
+        } catch {}
         populateRollTable();
         if (status) status.textContent = `Room ${currentRoomCode} settings saved — everyone follows`;
     } catch (e) {
@@ -3030,8 +3054,18 @@ const BASE_ROLL_VALUES = {
 // Live per-crop order. Shuffled from the moment the game loads and
 // re-dealt after every collected payout — a fresh random permutation of
 // the same six values, so any roll 1-6 can pay best or worst at any point.
-// Qty edits and dice rolls repaint via populateRollTable() but never
-// reshuffle on their own.
+// Fixed mode (room rule Fixed rolls ON): classic ascending order always,
+// never re-dealt. Qty edits and dice rolls repaint via populateRollTable()
+// but never reshuffle on their own.
+function fixedRollsOn() {
+    try { return !!(normalizeRules(currentRoomRules).shufflerolls && currentRoomCode); }
+    catch { return false; }
+}
+function baseRollOrder() {
+    const out = {};
+    for (const k of Object.keys(BASE_ROLL_VALUES)) out[k] = [...BASE_ROLL_VALUES[k]];
+    return out;
+}
 let liveRollValues = {};
 for (const k of Object.keys(BASE_ROLL_VALUES)) {
     liveRollValues[k] = shuffleRollsRandom(BASE_ROLL_VALUES[k]);
@@ -3085,7 +3119,9 @@ function revealRollColumn(n) {
 // A deal is live until a payout is taken from it. After that the table keeps
 // showing the SAME numbers (the ones you collected from) and only re-deals
 // when you mark your next roll — so anything on screen is always collectable.
+// Fixed mode: no re-deal ever, the classic order stands.
 function reshuffleRollTables() {
+    if (fixedRollsOn()) { try { populateRollTable(); } catch {} return; }
     liveRollValues = {};
     for (const k of Object.keys(BASE_ROLL_VALUES)) {
         liveRollValues[k] = shuffleRollsRandom(BASE_ROLL_VALUES[k]);
@@ -4425,21 +4461,23 @@ function populateRollTable() {
     // NEVER re-deals: the order comes from liveRollValues, which only
     // reshuffleRollTables() (a collected payout) replaces. Halving or
     // doubling a crop repaints amounts and must leave the deal untouched.
-    // Base per-unit payouts (see BASE_ROLL_VALUES by the dice). The live
-    // order is a fresh random permutation per crop — shuffled on load and
-    // re-dealt after every collected payout. The legacy room shuffle below
-    // is only a fallback if no live order exists yet.
+    // Fixed mode: classic ascending order always, never shuffled — 1 pays
+    // worst, 6 best. Shuffle mode: a fresh random permutation per crop,
+    // shuffled on load and re-dealt after every collected payout.
+    // The legacy room shuffle below is only a fallback if no live order
+    // exists yet.
     const baseValues = BASE_ROLL_VALUES;
-    // Live order: a fresh random permutation per crop (same six payouts,
-    // new order on load and after every tap).
-    const shuffleOn = !!(normalizeRules(currentRoomRules).shufflerolls && currentRoomCode);
+    const fixed = fixedRollsOn();
     const rollValues = {};
     for (const k of Object.keys(baseValues)) {
-        if (liveRollValues && liveRollValues[k]) rollValues[k] = liveRollValues[k];
-        else rollValues[k] = shuffleOn ? shuffledRolls(baseValues[k], k, currentRoomCode) : baseValues[k];
+        if (fixed) rollValues[k] = [...baseValues[k]];
+        else if (liveRollValues && liveRollValues[k]) rollValues[k] = liveRollValues[k];
+        else rollValues[k] = baseValues[k];
     }
     const helpEl = document.querySelector('.roll-help');
-    if (helpEl) helpEl.textContent = 'Roll (real dice work too), tap your number above, then tap the payout — tap a crop name to halve or double it for that one roll; the table reshuffles after every payout';
+    if (helpEl) helpEl.textContent = fixed
+        ? 'Fixed tables — roll 1 pays worst, roll 6 best, every time. Roll (real dice work too), then tap the payout — tap a crop name to halve or double it for that one roll'
+        : 'Roll (real dice work too), then tap the payout — tap a crop name to halve or double it for that one roll; the table reshuffles after every payout';
     try { paintRollColumn(); } catch {}
     
     // Get the quantities from the contenteditable cells
