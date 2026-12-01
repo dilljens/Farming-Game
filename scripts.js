@@ -864,6 +864,9 @@ function undoLastAction() {
     populateRollTable();
     updateUpgradedRidgesDisplay();
     saveQuantitiesToLocalStorage();
+    // Undoing below $1M re-arms the win celebration, so a re-cross
+    // after a take-back still pops the win screen.
+    try { if ((getCurrentTotalWorthFromDOM() || 0) < WIN_NET_WORTH) winCelebrated = false; } catch {}
     undoToast(`Undid: ${a.label}`);
 }
 
@@ -5300,10 +5303,41 @@ function showOpexGate(roll, paid) {
     const modal = document.getElementById('opexModal');
     if (modal) modal.classList.remove('hidden');
 }
+// --- Win check: $1M net worth after operating expenses takes the game ---
+// Fires once per game, right after the expense gate closes (payout in,
+// expense out — the settled number). Undo past the win re-arms it, so a
+// take-back followed by a re-cross celebrates again (no silent wins).
+// `var` (not let): undoLastAction is defined earlier in the file and reads
+// this flag, so it must hoist to the top of the module scope.
+var WIN_NET_WORTH = 1000000;
+var winCelebrated = false;
+function maybeCelebrateWin() {
+    if (winCelebrated) return;
+    const worth = getCurrentTotalWorthFromDOM();
+    if (!(worth >= WIN_NET_WORTH)) return;
+    winCelebrated = true;
+    try {
+        const name = (document.getElementById('editableUsername')?.innerText || '').trim();
+        const who = name && name !== 'Enter name' ? name : 'You';
+        const detail = document.getElementById('winDetail');
+        if (detail) detail.textContent = `${who} reached $${Math.round(worth).toLocaleString()} net worth — first to $1M takes the game!`;
+        document.getElementById('winModal')?.classList.remove('hidden');
+    } catch {}
+}
+function hideWinModal() {
+    document.getElementById('winModal')?.classList.add('hidden');
+}
+document.getElementById('winKeepPlayingBtn')?.addEventListener('click', () => hideWinModal());
+document.getElementById('winResetBtn')?.addEventListener('click', async () => {
+    hideWinModal();
+    winCelebrated = false;
+    try { document.getElementById('resetButton')?.click(); } catch {}
+});
 function hideOpexGate() {
     document.getElementById('opexModal')?.classList.add('hidden');
     opexRoll = null;
     opexPaid = null;
+    try { maybeCelebrateWin(); } catch {}
 }
 function opexNote(detail) {
     return detail ? `Operating expense · ${detail}` : 'Operating expense';
@@ -5882,6 +5916,8 @@ if (resetModalTitle) {
 
 async function performReset(opts = {}) {
     hideModal();
+    try { hideWinModal(); } catch {}
+    winCelebrated = false;
     invalidatePendingLeaderboardSaves();
     // Keep this game's chart data before the reset clears it.
     try { archiveCurrentGame(); } catch {}
