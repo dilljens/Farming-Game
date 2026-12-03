@@ -2152,21 +2152,39 @@ function myPlayerName() {
             pointHoverRadius: 6
             };
         });
-        // Guide lines at faces 1-6 so the y value of any dot is
-        // readable at a glance. Dashed grey, no legend entry, no
-        // tooltip — they span the visible time window and follow zoom.
+        // Face lanes 1-6: solid bands behind the dots so each roll's
+        // value reads instantly. Alternating paper tints, full-width,
+        // no legend entry, no tooltip — dots draw on top.
         try {
             const xs = sets.flatMap(s => s.data.map(d => d.x));
             if (xs.length) {
                 const lo = Math.min(...xs), hi = Math.max(...xs);
                 const pad = Math.max(60000, (hi - lo) * 0.05);
+                const dark = !!document.body?.dataset?.theme && document.body.dataset.theme === 'dark';
                 for (let face = 1; face <= 6; face++) {
-                    sets.push({
+                    const even = face % 2 === 0;
+                    sets.unshift({
                         label: `— ${face}`,
-                        data: [{ x: lo - pad, y: face }, { x: hi + pad, y: face }],
+                        data: [{ x: lo - pad, y: face - 0.5 }, { x: hi + pad, y: face - 0.5 }, { x: hi + pad, y: face + 0.5 }, { x: lo - pad, y: face + 0.5 }],
+                        backgroundColor: even
+                            ? (dark ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)')
+                            : 'rgba(0,0,0,0)',
+                        borderColor: dark ? 'rgba(214,194,152,0.5)' : 'rgba(62,42,18,0.4)',
+                        borderWidth: 1,
+                        pointRadius: 0,
+                        pointHoverRadius: 0,
+                        showLine: true,
+                        tension: 0,
+                        fill: false
+                    });
+                }
+                // Crisp divider at each integer boundary.
+                for (let b = 1; b <= 5; b++) {
+                    sets.unshift({
+                        label: `— line ${b}`,
+                        data: [{ x: lo - pad, y: b + 0.5 }, { x: hi + pad, y: b + 0.5 }],
                         backgroundColor: 'transparent',
-                        borderColor: 'rgba(128,128,128,0.45)',
-                        borderDash: [5, 5],
+                        borderColor: dark ? 'rgba(214,194,152,0.75)' : 'rgba(62,42,18,0.55)',
                         borderWidth: 1,
                         pointRadius: 0,
                         pointHoverRadius: 0,
@@ -2211,8 +2229,8 @@ function myPlayerName() {
                         }
                     },
                     scales: {
-                        x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { color: ink.grid } },
-                        y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, callback: (v) => ROLL_LABELS[Math.round(v) - 1] || '' }, grid: { color: ink.grid } }
+                        x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { display: false } },
+                        y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, callback: (v) => `— ${ROLL_LABELS[Math.round(v) - 1] || ''} —` }, grid: { display: false } }
                     }
                 }
             });
