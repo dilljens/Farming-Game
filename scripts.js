@@ -1587,7 +1587,7 @@ function buildChartDatasets(data) {
             && ((p.roomCode ?? null) === (group.roomCode ?? null)));
         const year = Math.max(1, Math.floor(Number(src?.playerYear) || 1));
         return {
-            // y is pre-mapped through the hybrid worth axis (linear $0–35k,
+            // y is pre-mapped through the hybrid worth axis (linear $35k–60k,
             // log above) — Chart.js draws it as a plain linear scale.
             label: `${group.username} (Y${year})`,
             data: elapsedHistory.map(point => ({ x: point.x, y: worthAxisPos(point.v) })),
@@ -1597,8 +1597,8 @@ function buildChartDatasets(data) {
             pointRadius: 0,
             borderWidth: 2,
             fill: false,
-            // Log axis drops points at/below $0; bridge the gap instead of
-            // breaking the line into fragments.
+            // Below-floor points (a busted player under $35k) clamp to the
+            // floor; bridge the gap instead of breaking the line.
             spanGaps: true
         };
     });
@@ -1853,13 +1853,13 @@ function createProgressChart() {
                     grid: { display: false }
                 },
                 y: {
-                    // Hybrid axis: linear $0–35k (every game starts here),
-                    // logarithmic above. A pure log axis can't show $0 at
-                    // all and flattened every opening move onto the floor.
+                    // Hybrid axis: linear $35k–60k (every game starts at
+                    // $35k), logarithmic above. A pure log axis flattened
+                    // every opening move onto the floor.
                     type: 'linear',
                     min: 0,
                     max: worthAxisPos(yRange.max),
-                    title: { display: true, text: 'Net worth (linear to $35k, log above)', color: ink.text },
+                    title: { display: true, text: 'Net worth (linear to $60k, log above)', color: ink.text },
                     ticks: {
                         font: { size: 10 },
                         color: ink.text,
@@ -1887,28 +1887,30 @@ function createProgressChart() {
     progressChart.$defaultWindow = initialWindow;
 }
 
-// Log-axis breakpoints sized for this game: linear detail $0–35k (where
-// every game starts and early moves happen), then log-style money steps
-// to $1M+. The custom axis below maps $0–35k to its own band and log-scales
-// above, so nobody's opening moves flatten onto the floor.
-const CHART_LINEAR_MAX = 35000;
-const WORTH_TICKS = [0, 5000, 10000, 15000, 25000, 35000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
-const CHART_MIN_WORTH = 0;
+// Log-axis breakpoints sized for this game: every player starts at $35k,
+// so the axis opens there — linear detail $35k–60k (buying the first farm
+// or two), then log-style money steps to $1M+. The custom axis below maps
+// $35k–60k to its own band and log-scales above, so nobody's opening moves
+// flatten onto the floor.
+const CHART_FLOOR = 35000;
+const CHART_LINEAR_MAX = 60000;
+const WORTH_TICKS = [35000, 40000, 50000, 60000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
+const CHART_MIN_WORTH = 35000;
 const CHART_DEFAULT_MAX = 1000000;
-// Piecewise position: linear $0–35k, then logarithmic above. Matches the
+// Piecewise position: linear $35k–60k, then logarithmic above. Matches the
 // tick layout so gridlines land exactly on the labels.
 function worthAxisPos(v) {
-    const n = Math.max(0, Number(v) || 0);
-    if (n <= CHART_LINEAR_MAX) return n / CHART_LINEAR_MAX;
+    const n = Math.max(CHART_FLOOR, Number(v) || 0);
+    if (n <= CHART_LINEAR_MAX) return (n - CHART_FLOOR) / (CHART_LINEAR_MAX - CHART_FLOOR);
     return 1 + Math.log10(n / CHART_LINEAR_MAX);
 }
 function worthAxisValue(pos) {
     const p = Number(pos) || 0;
-    if (p <= 1) return p * CHART_LINEAR_MAX;
+    if (p <= 1) return CHART_FLOOR + p * (CHART_LINEAR_MAX - CHART_FLOOR);
     return CHART_LINEAR_MAX * Math.pow(10, p - 1);
 }
 function chartWorthRange(datasets) {
-    // Datasets store axis-mapped y (linear $0–35k, log above) — unmap to
+    // Datasets store axis-mapped y (linear $35k–60k, log above) — unmap to
     // dollars before finding the peak.
     let peak = 0;
     for (const d of datasets || []) {
