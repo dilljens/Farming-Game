@@ -2042,6 +2042,9 @@ function fillChartGameSelect() {
 // --- Roll charts: what came up over time, and the frequency bin.
 let rollChart = null;
 let rollFreqChart = null;
+// Jitter-bucket key -> true face: dots are nudged so repeats stay visible,
+// tooltips look the face up here instead of reading the nudged position.
+const luckTrueFace = new Map();
 const ROLL_LABELS = ['1', '2', '3', '4', '5', '6'];
 function refreshRollCharts() {
     const src = currentChartSource();
@@ -2112,26 +2115,55 @@ function myPlayerName() {
         fillLuckPlayerSelect(players);
         const only = luckFilterName();
         const shown = only === 'all' ? players : players.filter(p => p.username === only);
-        const sets = shown.filter(p => p.rolls.length > 0).map((p) => ({
-            label: p.username,
-            data: p.rolls.map((r, i) => ({
+        const sets = shown.filter(p => p.rolls.length > 0).map((p) => {
+            // Jitter key -> true face, so tooltips name the real roll even
+            // though the dot is nudged for visibility.
+            const dots = p.rolls.map((r, i) => {
                 // Spread simultaneous rolls so repeats don't fold onto one
                 // pixel: alternate faces get a small y nudge, same-face
-                // repeats walk rightward in time order.
-                x: Number(r.t) + (p.rolls.filter(q => q.v === r.v && q.t === r.t).indexOf(r) || 0) * 45000,
-                y: Number(r.v) + (Number(r.v) % 2 === 0 ? 0.12 : -0.12)
-            })),
+                // repeats walk rightward in time order. The key counts
+                // how many identical faces came before, so repeats that
+                // share a timestamp still get distinct keys.
+                const sibs = p.rolls.filter(q => q.v === r.v && q.t === r.t);
+                const nth = Math.max(0, sibs.indexOf(r));
+                luckTrueFace.set(p.username + '|' + r.t + '|' + r.v + '|' + nth, Number(r.v));
+                return {
+                    x: Number(r.t) + nth * 45000,
+                    y: Number(r.v) + (Number(r.v) % 2 === 0 ? 0.12 : -0.12),
+                    _rk: p.username + '|' + r.t + '|' + r.v + '|' + nth
+                };
+            });
+            return {
+            label: p.username,
+            data: dots,
             backgroundColor: playerColor(p.username),
             pointRadius: 4,
             pointHoverRadius: 6
-        }));
+            };
+        });
         if (!rollChart) {
             rollChart = new Chart(canvas1.getContext('2d'), {
                 type: 'scatter',
                 data: { datasets: sets.length ? sets : [{ label: 'no rolls yet', data: [] }] },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: true, labels: { color: ink.text, boxWidth: 12 } }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
+                    plugins: {
+                        legend: { display: true, labels: { color: ink.text, boxWidth: 12 } },
+                        tooltip: {
+                            backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText,
+                            callbacks: {
+                                // Dots are jittered so same-face repeats don't
+                                // fold onto one pixel — show the true face.
+                                title: (items) => items.length
+                                    ? `${items[0].dataset?.label || 'Roll'} — ${formatGameTime(items[0].parsed.x)}`
+                                    : '',
+                                label: (item) => {
+                                    const face = luckTrueFace.get(item.raw?._rk) ?? Math.round(item.parsed.y);
+                                    return ` Rolled a ${face}`;
+                                }
+                            }
+                        }
+                    },
                     scales: {
                         x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { color: ink.grid } },
                         y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, callback: (v) => ROLL_LABELS[Math.round(v) - 1] || '' }, grid: { color: ink.grid } }
@@ -2170,7 +2202,16 @@ function myPlayerName() {
                 data: { labels: ROLL_LABELS, datasets: luckSets.map(({ label, data, backgroundColor }) => ({ label, data, backgroundColor })) },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: true, labels: { color: ink.text, boxWidth: 12 } }, tooltip: { backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText } },
+                    plugins: {
+                        legend: { display: true, labels: { color: ink.text, boxWidth: 12 } },
+                        tooltip: {
+                            backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText,
+                            callbacks: {
+                                title: (items) => items.length ? `Rolled a ${items[0].label}` : '',
+                                label: (item) => ` ${item.dataset?.label || ''}: ${item.parsed.y} time${item.parsed.y === 1 ? '' : 's'}`
+                            }
+                        }
+                    },
                     scales: {
                         x: { ticks: { color: ink.text }, grid: { display: false } },
                         y: { beginAtZero: true, ticks: { color: ink.text, precision: 0 }, grid: { color: ink.grid } }
