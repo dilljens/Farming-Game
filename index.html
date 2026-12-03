@@ -45,19 +45,12 @@
           <button id="extraRulesButton" type="button" class="rounded-full bg-green-800 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800" title="How each rule and number works in this room">
             Extra Rules
           </button>
-          <div class="relative">
-            <button id="menuBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Display options" aria-haspopup="true" aria-expanded="false">
-              ☰ Menu
-            </button>
-            <div id="menuDropdown" class="hidden absolute left-1/2 -translate-x-1/2 mt-1 w-44 rounded-lg border border-gray-300 bg-white shadow-lg z-50 overflow-hidden">
-              <button id="viewModeBtn" type="button" class="block w-full text-left px-3 py-2 text-sm text-gray-800 hover:bg-gray-100" title="Swap between tabbed mobile view and full desktop view">
-                📱 Mobile
-              </button>
-              <button id="themeBtn" type="button" class="block w-full text-left px-3 py-2 text-sm text-gray-800 hover:bg-gray-100" title="Swap between light and night mode">
-                🌙 Dark
-              </button>
-            </div>
-          </div>
+          <button id="viewModeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between tabbed mobile view and full desktop view">
+            📱 Mobile
+          </button>
+          <button id="themeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between light and night mode">
+            🌙 Dark
+          </button>
         </div>
 
           <div class="hidden relative z-10" id="resetModal" aria-labelledby="modal-title" role="dialog" aria-modal="true">
@@ -414,12 +407,10 @@
       </div>
       <!-- Player-to-player trading sits below the leaderboard -->
       <div id="tradeInbox" class="hidden w-full max-w-lg mx-auto my-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-left text-sm"></div>
-      <!-- Trade actions live beside the auction/offer board -->
-      <!-- Player Trades — side-by-side buttons pop up the buy/sell forms -->
+      <!-- Single Trade entry point: one button opens the trade modal with
+           Buy / Sell / Auction tabs, instead of three side-by-side buttons. -->
       <div id="tradeButtons" class="text-center my-3 flex items-center justify-center gap-3 flex-wrap">
-        <button id="customBuyBtn" type="button" class="px-5 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-base">Buy from player</button>
-        <button id="customSellBtn" type="button" class="px-5 py-3 bg-green-800 hover:bg-green-700 text-white rounded-lg font-bold text-base">Sell to player</button>
-        <button id="auctionBtn" type="button" class="px-5 py-3 rounded-lg font-bold text-base undo-btn undo-btn-lg" title="Put your property up for open bidding">Auction</button>
+        <button id="tradeBtn" type="button" class="px-5 py-3 rounded-lg font-bold text-base undo-btn undo-btn-lg" title="Buy from a player, sell, or auction to the room">🔄 Trade</button>
       </div>
       <div id="tradeInboxHint" class="text-center text-xs text-gray-500 -mt-1 mb-2">Negotiated prices — buyers pay at least 20% down and can finance the rest on their loan. Nothing moves until the offer is accepted.</div>
 
@@ -782,12 +773,20 @@
 </div>
 
 
-<!-- Custom Buy popup — buy property from another player at a price you set -->
-<div id="customBuyModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+<!-- Trade popup — one modal with Buy / Sell / Auction tabs. The three
+     forms below keep their own ids/handlers; the tabs just show one. -->
+<div id="tradeModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
   <div class="relative top-10 mx-auto p-5 border w-[92%] max-w-md shadow-lg rounded-md bg-white max-h-[88vh] overflow-y-auto">
     <div class="mt-3 text-left">
-      <h3 class="text-lg font-bold text-purple-800">Buy from a player</h3>
-      <p class="text-xs text-gray-500 mt-1">Outside a room, requests go to everyone online.</p>
+      <h3 class="text-lg font-bold text-gray-900">Trade</h3>
+      <div class="mt-2 grid grid-cols-3 gap-2" role="tablist" aria-label="Trade type">
+        <button type="button" data-trade-tab="buy" role="tab" aria-selected="true" class="px-2 py-2 rounded-md text-sm font-bold text-white bg-purple-600">Buy</button>
+        <button type="button" data-trade-tab="sell" role="tab" aria-selected="false" class="px-2 py-2 rounded-md text-sm font-bold text-gray-700 bg-gray-200">Sell</button>
+        <button type="button" data-trade-tab="auction" role="tab" aria-selected="false" class="px-2 py-2 rounded-md text-sm font-bold text-gray-700 bg-gray-200">Auction</button>
+      </div>
+      <div class="mt-3" id="tradePanels">
+        <div data-trade-panel="buy">
+          <p class="text-xs text-gray-500 mt-1">Outside a room, requests go to everyone online.</p>
       <div class="mt-4 space-y-3">
         <label class="block text-sm font-medium text-gray-700">Seller
           <select id="customBuySeller" class="mt-1 w-full p-2 border border-gray-300 rounded text-sm"></select>
@@ -818,16 +817,9 @@
         <button id="confirmCustomBuy" type="button" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-base font-bold rounded-md w-full">Send request</button>
         <button id="cancelCustomBuy" type="button" class="ml-3 px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Cancel</button>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- Custom Sell popup — offer your property to another player -->
-<div id="customSellModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-  <div class="relative top-10 mx-auto p-5 border w-[92%] max-w-md shadow-lg rounded-md bg-white max-h-[88vh] overflow-y-auto">
-    <div class="mt-3 text-left">
-      <h3 class="text-lg font-bold text-green-800">Sell to a player</h3>
-      <p class="text-xs text-gray-500 mt-1">They accept or reject; nothing moves until they accept. Outside a room, offers go to everyone online.</p>
+        </div>
+        <div data-trade-panel="sell" class="hidden">
+          <p class="text-xs text-gray-500 mt-1">They accept or reject; nothing moves until they accept. Outside a room, offers go to everyone online.</p>
       <div class="mt-4 space-y-3">
         <label class="block text-sm font-medium text-gray-700">Buyer
           <select id="customSellBuyer" class="mt-1 w-full p-2 border border-gray-300 rounded text-sm"></select>
@@ -858,16 +850,9 @@
         <button id="confirmCustomSell" type="button" class="px-4 py-2 bg-green-800 hover:bg-green-700 text-white text-base font-bold rounded-md w-full">Send offer</button>
         <button id="cancelCustomSell" type="button" class="ml-3 px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Cancel</button>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- Auction popup — put your property up for open bidding -->
-<div id="auctionModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-  <div class="relative top-10 mx-auto p-5 border w-[92%] max-w-md shadow-lg rounded-md bg-white max-h-[88vh] overflow-y-auto">
-    <div class="mt-3 text-left">
-      <h3 class="text-lg font-bold text-yellow-800">Auction to the room</h3>
-      <p class="text-xs text-gray-500 mt-1">Anyone sharing this trade room may bid — highest bid wins when you close it. Closing with no bids cancels.</p>
+        </div>
+        <div data-trade-panel="auction" class="hidden">
+          <p class="text-xs text-gray-500 mt-1">Anyone sharing this trade room may bid — highest bid wins when you close it. Closing with no bids cancels.</p>
       <div class="mt-4 space-y-3">
         <label class="block text-sm font-medium text-gray-700">Asset
           <select id="auctionAsset" class="mt-1 w-full p-2 border border-gray-300 rounded text-sm">
@@ -894,6 +879,11 @@
       <div class="flex items-center py-3 mt-2">
         <button id="confirmAuction" type="button" class="px-4 py-2 bg-amber-300 hover:bg-amber-400 text-amber-950 text-base font-bold rounded-md w-full">Start auction</button>
         <button id="cancelAuction" type="button" class="ml-3 px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Cancel</button>
+      </div>
+        </div><!-- /tradePanels -->
+      </div>
+      <div class="flex items-center py-3 mt-2">
+        <button id="cancelTrade" type="button" class="px-4 py-2 bg-gray-300 text-gray-900 text-base font-medium rounded-md w-full">Close</button>
       </div>
     </div>
   </div>

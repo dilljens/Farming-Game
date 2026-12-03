@@ -2424,30 +2424,6 @@ function applyTheme(mode, opts = {}) {
 document.getElementById('themeBtn')?.addEventListener('click', () => {
     applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
 });
-// ☰ Menu dropdown: houses the Mobile-tabs and Dark-mode toggles so the
-// header row stays at Game Reset + Extra Rules + menu. Closes on select,
-// outside tap, or Escape. Buttons keep their ids so existing wiring works.
-function setMenuOpen(open) {
-    const dd = document.getElementById('menuDropdown');
-    const btn = document.getElementById('menuBtn');
-    if (!dd || !btn) return;
-    dd.classList.toggle('hidden', !open);
-    btn.setAttribute('aria-expanded', String(!!open));
-}
-document.getElementById('menuBtn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const dd = document.getElementById('menuDropdown');
-    setMenuOpen(!!dd?.classList.contains('hidden'));
-});
-document.getElementById('menuDropdown')?.addEventListener('click', (e) => {
-    if (e.target.closest?.('#viewModeBtn,#themeBtn')) setMenuOpen(false);
-});
-document.addEventListener('click', (e) => {
-    if (!e.target.closest?.('#menuDropdown,#menuBtn')) setMenuOpen(false);
-});
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setMenuOpen(false);
-});
 document.querySelectorAll('#screenTabs button[data-screen]').forEach((btn) => {
     btn.addEventListener('click', () => setScreen(btn.dataset.screen));
     btn.title = 'Alt+Z previous screen, Alt+X next screen';
@@ -3032,10 +3008,45 @@ function resetTradePriceToBase(priceId, qtyId, asset) {
     priceEl.value = String(assetBasePrice(asset) * qty);
 }
 
-// custom buy wiring (side-by-side buttons pop up the modal)
-document.getElementById('customBuyBtn')?.addEventListener('click', showCustomBuyModal);
-document.getElementById('cancelCustomBuy')?.addEventListener('click', hideCustomBuyModal);
-document.getElementById('customBuyModal')?.addEventListener('click', (e) => { if (e.target.id === 'customBuyModal') hideCustomBuyModal(); });
+// Single Trade entry point: one 🔄 Trade button opens the unified modal
+// with Buy / Sell / Auction tabs. The three forms keep their own ids and
+// handlers untouched — the tab functions only show the right panel. Old
+// per-form show/hide fns are kept as thin wrappers in case anything else
+// calls them.
+function setTradeTab(which) {
+    const tabs = [...document.querySelectorAll('#tradeModal [data-trade-tab]')];
+    const panels = [...document.querySelectorAll('#tradeModal [data-trade-panel]')];
+    const want = ['buy', 'sell', 'auction'].includes(which) ? which : 'buy';
+    tabs.forEach((t) => {
+        const on = t.dataset.tradeTab === want;
+        t.setAttribute('aria-selected', String(on));
+        t.className = on
+            ? 'px-2 py-2 rounded-md text-sm font-bold text-white ' + (want === 'buy' ? 'bg-purple-600' : want === 'sell' ? 'bg-green-800' : 'bg-amber-500')
+            : 'px-2 py-2 rounded-md text-sm font-bold text-gray-700 bg-gray-200';
+    });
+    panels.forEach((p) => p.classList.toggle('hidden', p.dataset.tradePanel !== want));
+}
+function showTradeModal(tab) {
+    setTradeTab(tab);
+    document.getElementById('tradeModal')?.classList.remove('hidden');
+}
+function hideTradeModal() {
+    document.getElementById('tradeModal')?.classList.add('hidden');
+}
+document.getElementById('tradeBtn')?.addEventListener('click', () => showTradeModal('buy'));
+document.querySelectorAll('#tradeModal [data-trade-tab]').forEach((t) => {
+    t.addEventListener('click', () => {
+        setTradeTab(t.dataset.tradeTab);
+        if (t.dataset.tradeTab === 'buy') showCustomBuyModal();
+        else if (t.dataset.tradeTab === 'sell') showCustomSellModal();
+        else showAuctionModal();
+    });
+});
+document.getElementById('cancelTrade')?.addEventListener('click', hideTradeModal);
+document.getElementById('tradeModal')?.addEventListener('click', (e) => { if (e.target.id === 'tradeModal') hideTradeModal(); });
+
+// custom buy wiring (tab + confirm/cancel inside the unified modal)
+document.getElementById('cancelCustomBuy')?.addEventListener('click', hideTradeModal);
 document.getElementById('confirmCustomBuy')?.addEventListener('click', performCustomBuy);
 document.getElementById('customBuyAsset')?.addEventListener('change', () => { refreshCustomBuySellers(); resetTradePriceToBase('customBuyPrice', 'customBuyQty', document.getElementById('customBuyAsset')?.value || 'Hay'); updateCustomBuyPreview(); });
 document.getElementById('customBuyQty')?.addEventListener('input', updateCustomBuyPreview);
@@ -3043,9 +3054,7 @@ document.getElementById('customBuyPrice')?.addEventListener('input', updateCusto
 document.getElementById('customBuySeller')?.addEventListener('change', updateCustomBuyPreview);
 
 // custom sell wiring (mirror of buy: seller initiates, buyer accepts)
-document.getElementById('customSellBtn')?.addEventListener('click', showCustomSellModal);
-document.getElementById('cancelCustomSell')?.addEventListener('click', hideCustomSellModal);
-document.getElementById('customSellModal')?.addEventListener('click', (e) => { if (e.target.id === 'customSellModal') hideCustomSellModal(); });
+document.getElementById('cancelCustomSell')?.addEventListener('click', hideTradeModal);
 document.getElementById('confirmCustomSell')?.addEventListener('click', performCustomSell);
 document.getElementById('customSellAsset')?.addEventListener('change', () => { refreshCustomSellBuyers(); resetTradePriceToBase('customSellPrice', 'customSellQty', document.getElementById('customSellAsset')?.value || 'Hay'); updateCustomSellPreview(); });
 document.getElementById('customSellQty')?.addEventListener('input', updateCustomSellPreview);
@@ -3053,9 +3062,7 @@ document.getElementById('customSellPrice')?.addEventListener('input', updateCust
 document.getElementById('customSellBuyer')?.addEventListener('change', updateCustomSellPreview);
 
 // Auction wiring: seller lists property, room bids, creator closes.
-document.getElementById('auctionBtn')?.addEventListener('click', showAuctionModal);
-document.getElementById('cancelAuction')?.addEventListener('click', hideAuctionModal);
-document.getElementById('auctionModal')?.addEventListener('click', (e) => { if (e.target.id === 'auctionModal') hideAuctionModal(); });
+document.getElementById('cancelAuction')?.addEventListener('click', hideTradeModal);
 document.getElementById('confirmAuction')?.addEventListener('click', performAuction);
 document.getElementById('auctionAsset')?.addEventListener('change', () => { resetTradePriceToBase('auctionPrice', 'auctionQty', document.getElementById('auctionAsset')?.value || 'Hay'); updateAuctionPreview(); });
 document.getElementById('auctionQty')?.addEventListener('input', updateAuctionPreview);
@@ -3715,10 +3722,11 @@ function showCustomBuyModal() {
     refreshCustomBuySellers();
     resetTradePriceToBase('customBuyPrice', 'customBuyQty', document.getElementById('customBuyAsset')?.value || 'Hay');
     updateCustomBuyPreview();
-    document.getElementById('customBuyModal')?.classList.remove('hidden');
+    document.getElementById('tradeModal')?.classList.remove('hidden');
+    setTradeTab('buy');
 }
 function hideCustomBuyModal() {
-    document.getElementById('customBuyModal')?.classList.add('hidden');
+    document.getElementById('tradeModal')?.classList.add('hidden');
 }
 let tradeListenerUnsub = null;
 let seenTradeIds = new Set();
@@ -4068,10 +4076,11 @@ function showAuctionModal() {
     const qtyEl = document.getElementById('auctionQty');
     if (qtyEl) qtyEl.value = '1';
     updateAuctionPreview();
-    document.getElementById('auctionModal')?.classList.remove('hidden');
+    document.getElementById('tradeModal')?.classList.remove('hidden');
+    setTradeTab('auction');
 }
 function hideAuctionModal() {
-    document.getElementById('auctionModal')?.classList.add('hidden');
+    document.getElementById('tradeModal')?.classList.add('hidden');
 }
 function updateAuctionPreview() {
     const preview = document.getElementById('auctionPreview');
@@ -4431,10 +4440,11 @@ function showCustomSellModal() {
     refreshCustomSellBuyers();
     resetTradePriceToBase('customSellPrice', 'customSellQty', document.getElementById('customSellAsset')?.value || 'Hay');
     updateCustomSellPreview();
-    document.getElementById('customSellModal')?.classList.remove('hidden');
+    document.getElementById('tradeModal')?.classList.remove('hidden');
+    setTradeTab('sell');
 }
 function hideCustomSellModal() {
-    document.getElementById('customSellModal')?.classList.add('hidden');
+    document.getElementById('tradeModal')?.classList.add('hidden');
 }
 async function performCustomSell() {
     const buyerSel = document.getElementById('customSellBuyer');
