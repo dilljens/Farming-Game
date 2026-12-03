@@ -864,6 +864,19 @@ function undoLastAction() {
     populateRollTable();
     updateUpgradedRidgesDisplay();
     saveQuantitiesToLocalStorage();
+    // Rolls logged after this action's ledger lines were added belong to
+    // the undone payout — drop them so the luck chart stays in sync with
+    // the ledger. Anything logged before stays put.
+    try {
+        const len = ledgerLen('cash');
+        const before = rollLog.length;
+        rollLog = rollLog.filter(r => !(r && Number(r.cashLen) > len));
+        if (rollLog.length !== before) {
+            try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
+            try { saveQuantitiesToLocalStorage(); } catch {}
+            try { refreshRollCharts(); } catch {}
+        }
+    } catch {}
     // Undoing below $1M re-arms the win celebration, so a re-cross
     // after a take-back still pops the win screen.
     try { if ((getCurrentTotalWorthFromDOM() || 0) < WIN_NET_WORTH) winCelebrated = false; } catch {}
@@ -2063,6 +2076,8 @@ function myPlayerName() {
 }
 // Rolls over time: one dot per roll, y = face value — one dataset per
 // player, colored by the shared palette so names match across charts.
+// Same-face repeats share a timestamp, so dots stack vertically; jitter
+// them apart so a hot streak reads as a cluster, not one dot.
     const canvas1 = document.getElementById('rollChart');
     if (canvas1 && typeof Chart !== 'undefined') {
         fillLuckPlayerSelect(players);
@@ -2070,9 +2085,16 @@ function myPlayerName() {
         const shown = only === 'all' ? players : players.filter(p => p.username === only);
         const sets = shown.filter(p => p.rolls.length > 0).map((p) => ({
             label: p.username,
-            data: p.rolls.map(r => ({ x: Number(r.t) || 0, y: Number(r.v) })),
+            data: p.rolls.map((r, i) => ({
+                // Spread simultaneous rolls so repeats don't fold onto one
+                // pixel: alternate faces get a small y nudge, same-face
+                // repeats walk rightward in time order.
+                x: Number(r.t) + (p.rolls.filter(q => q.v === r.v && q.t === r.t).indexOf(r) || 0) * 45000,
+                y: Number(r.v) + (Number(r.v) % 2 === 0 ? 0.12 : -0.12)
+            })),
             backgroundColor: playerColor(p.username),
-            pointRadius: 3
+            pointRadius: 4,
+            pointHoverRadius: 6
         }));
         if (!rollChart) {
             rollChart = new Chart(canvas1.getContext('2d'), {
@@ -3279,15 +3301,18 @@ function paintRollColumn() {
     });
 }
 // Record the rolled number: the digital dice settles here, and real-dice
-// players roll physically then tap the payout directly.
+// players roll physically then tap the payout directly. One roll = one
+// log entry: re-marking the same face only moves the highlight, so
+// spam-tapping the dice can't stack vertical dots on the luck chart.
 function setRollColumn(n) {
     const table = document.querySelector('.roll-table');
     if (!table) return;
     n = parseInt(n, 10);
     if (!(n >= 1 && n <= 6)) return;
+    const prev = table.dataset.lastRoll;
     table.dataset.lastRoll = String(n);
     // Marking a face is how real-dice tables record their roll.
-    if (typeof recordRoll === 'function') { try { recordRoll(n); } catch {} }
+    if (String(prev) !== String(n) && typeof recordRoll === 'function') { try { recordRoll(n); } catch {} }
     paintRollColumn();
     try { revealRollColumn(n); } catch {}
 }
@@ -3314,11 +3339,13 @@ function pushDiceHistory(text) {
 }
 // --- Roll log: every roll (digital or marked from real dice) is recorded so
 // the charts can show what came up, when, and how the distribution looked.
-let rollLog = []; // [{t, v}]
+// The log is undoable: each entry carries the ledger length at record time,
+// so Undo of a roll's payout also drops its dot from the luck chart.
+let rollLog = []; // [{t, v, cashLen}]
 function recordRoll(v) {
     const n = Math.floor(Number(v));
     if (!(n >= 1 && n <= 6)) return;
-    rollLog.push({ t: Date.now(), v: n });
+    rollLog.push({ t: Date.now(), v: n, cashLen: ledgerLen('cash') });
     if (rollLog.length > 500) rollLog = rollLog.slice(-500);
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
