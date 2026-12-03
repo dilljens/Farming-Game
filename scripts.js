@@ -672,6 +672,8 @@ function performChristmas(gift = CHRISTMAS_GIFT) {
     // the leaderboard all follow), and the personal year advances by one.
     // A $0 gift is the "no present this year" button: year advances and a
     // $0 ledger entry records it, so both buttons leave a ledger trail.
+    // A $0 add is a no-op in the ledger (parse gives 0, unshift still runs)
+    // and can never trip the cash floor, so the entry always lands.
     const amount = Math.max(0, Math.round(Number(gift) || 0));
     updateTotals();
     data.playerYear = Math.max(1, Math.floor(Number(data?.playerYear) || 1)) + 1;
@@ -693,8 +695,8 @@ function performChristmas(gift = CHRISTMAS_GIFT) {
             ? `🎄 Merry Christmas! +$${amount.toLocaleString()} cash — now Year ${data.playerYear}.`
             : `🎄 No gift this year — now Year ${data.playerYear}.`);
     } else {
-        // Unreachable today ($0/+$5,000 can't trip the cash floor), but
-        // keep the year undoable even if the ledger write was rejected.
+        // Defensive: $0/+$5,000 can't trip the cash floor today, but keep
+        // the year undoable even if a future gate rejects the ledger write.
         pushUndoAction({
             label: `🎄 Christmas (no gift) (Year ${data.playerYear})`,
             cash: 0,
@@ -789,6 +791,7 @@ function ensureActionLog() {
 // action added (derived from ledger lengths around the adds, so silently
 // rejected adds — cash floor, debt cap — never create phantom undo legs).
 // qty is {targetClass, delta}; ridge is {key, count} for ridge buys.
+// rollId tags a payout collection with its roll-log id so undo pops the dot.
 function pushUndoAction(action) {
     const cash = Math.max(0, Math.floor(Number(action.cash) || 0));
     const loan = Math.max(0, Math.floor(Number(action.loan) || 0));
@@ -804,7 +807,8 @@ function pushUndoAction(action) {
         loan,
         qty: action.qty || null,
         ridge: action.ridge || null,
-        year: Math.max(0, Math.floor(Number(action.year) || 0)) || null
+        year: Math.max(0, Math.floor(Number(action.year) || 0)) || null,
+        rollId: Number(action.rollId) || null
     });
     while (log.length > MAX_UNDO_ACTIONS) log.shift();
 }
@@ -864,17 +868,18 @@ function undoLastAction() {
     populateRollTable();
     updateUpgradedRidgesDisplay();
     saveQuantitiesToLocalStorage();
-    // Rolls logged after this action's ledger lines were added belong to
-    // the undone payout — drop them so the luck chart stays in sync with
-    // the ledger. Anything logged before stays put.
+    // Rolls logged for the undone payout come out too: the payout's undo
+    // entry carries the roll's id, so exactly that dot pops — other dots
+    // (rolled-but-never-collected, pre-build entries without ids) stay put.
     try {
-        const len = ledgerLen('cash');
-        const before = rollLog.length;
-        rollLog = rollLog.filter(r => !(r && Number(r.cashLen) > len));
-        if (rollLog.length !== before) {
-            try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
-            try { saveQuantitiesToLocalStorage(); } catch {}
-            try { refreshRollCharts(); } catch {}
+        if (a && Number(a.rollId)) {
+            const before = rollLog.length;
+            rollLog = rollLog.filter(r => !(r && Number(r.id) === Number(a.rollId)));
+            if (rollLog.length !== before) {
+                try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
+                try { saveQuantitiesToLocalStorage(); } catch {}
+                try { refreshRollCharts(); } catch {}
+            }
         }
     } catch {}
     // Undoing below $1M re-arms the win celebration, so a re-cross
@@ -3301,18 +3306,17 @@ function paintRollColumn() {
     });
 }
 // Record the rolled number: the digital dice settles here, and real-dice
-// players roll physically then tap the payout directly. One roll = one
-// log entry: re-marking the same face only moves the highlight, so
-// spam-tapping the dice can't stack vertical dots on the luck chart.
+// players roll physically then tap the payout directly. Same-face taps
+// re-record: one roll = one log entry, and undo removes exactly one entry
+// (see undoLastAction), so log length always matches dice taps 1:1.
 function setRollColumn(n) {
     const table = document.querySelector('.roll-table');
     if (!table) return;
     n = parseInt(n, 10);
     if (!(n >= 1 && n <= 6)) return;
-    const prev = table.dataset.lastRoll;
     table.dataset.lastRoll = String(n);
     // Marking a face is how real-dice tables record their roll.
-    if (String(prev) !== String(n) && typeof recordRoll === 'function') { try { recordRoll(n); } catch {} }
+    if (typeof recordRoll === 'function') { try { recordRoll(n); } catch {} }
     paintRollColumn();
     try { revealRollColumn(n); } catch {}
 }
@@ -3339,13 +3343,19 @@ function pushDiceHistory(text) {
 }
 // --- Roll log: every roll (digital or marked from real dice) is recorded so
 // the charts can show what came up, when, and how the distribution looked.
-// The log is undoable: each entry carries the ledger length at record time,
-// so Undo of a roll's payout also drops its dot from the luck chart.
-let rollLog = []; // [{t, v, cashLen}]
+// The log is undoable 1:1 — each entry tags its roll with a unique id, and
+// the payout collection tags the undo entry with the same id, so Undo of
+// a roll's payout pops exactly that roll's dot. Unmatched dots (rolled but
+// never collected, or collected before this build) are left alone.
+let rollSeq = 0;
+let rollLog = []; // [{t, v, id}]
+let lastRollId = null;
 function recordRoll(v) {
     const n = Math.floor(Number(v));
     if (!(n >= 1 && n <= 6)) return;
-    rollLog.push({ t: Date.now(), v: n, cashLen: ledgerLen('cash') });
+    rollSeq += 1;
+    lastRollId = rollSeq;
+    rollLog.push({ t: Date.now(), v: n, id: rollSeq });
     if (rollLog.length > 500) rollLog = rollLog.slice(-500);
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
@@ -5331,12 +5341,15 @@ document.getElementById('payPerAcreCustom')?.addEventListener('input', () => {
 // conditional. Every paid leg notes 'Operating expense · <detail>' so the
 // ledger says what it was for. No dismiss path: the game cannot continue
 // unpaid.
-let opexRoll = null;
-let opexPaid = null; // {asset, amount} — the roll's collected payout
+// The per-acre modal can also be opened straight from the sheet (not via
+// the gate). Cancelling there must NOT resurrect a gate that was never
+// shown — only re-show when we actually came through the gate.
+let opexFromGate = false;
 let opexExpectingPerAcre = false;
 function showOpexGate(roll, paid) {
     opexRoll = roll;
     opexPaid = paid && Number.isFinite(Number(paid.amount)) ? { asset: String(paid.asset || 'Crop'), amount: Number(paid.amount) } : null;
+    opexFromGate = true;
     const num = document.getElementById('opexRollNum');
     if (num) num.textContent = String(roll ?? '?');
     const got = document.getElementById('opexGotLine');
@@ -5395,6 +5408,7 @@ function hideOpexGate() {
     document.getElementById('opexModal')?.classList.add('hidden');
     opexRoll = null;
     opexPaid = null;
+    opexFromGate = false;
     try { maybeCelebrateWin(); } catch {}
 }
 function opexNote(detail) {
@@ -5403,7 +5417,12 @@ function opexNote(detail) {
 // After the four-choice gate: per-acre uses the existing modal flow so
 // presets, borrow and validation all behave the same.
 document.getElementById('opexPayAcreBtn')?.addEventListener('click', () => {
+    const roll = opexRoll;
+    const paid = opexPaid;
     hideOpexGate();
+    opexFromGate = true;
+    opexRoll = roll;
+    opexPaid = paid;
     opexExpectingPerAcre = true;
     isGainMode = false;
     updateModalForMode();
@@ -5635,11 +5654,14 @@ document.getElementById('confirmPayPerAcre').addEventListener('click', (event) =
     performPayPerAcre();
     hidePayPerAcreModal();
     // A per-acre payment through the expense gate counts as the roll's
-    // operating expense, not a miscellaneous pay.
-    if (opexExpectingPerAcre) {
-        opexExpectingPerAcre = false;
+    // operating expense, not a miscellaneous pay. Either way the gate is
+    // over — but only a gate payment settles the roll (and may celebrate).
+    if (opexExpectingPerAcre && opexFromGate) {
+        hideOpexGate();
         try { undoToast('Operating expense posted — on with the next roll'); } catch {}
     }
+    opexExpectingPerAcre = false;
+    opexFromGate = false;
 });
 
 // Event listener for the borrow-for-expense button (pay mode, cash short:
@@ -5656,6 +5678,16 @@ document.getElementById('borrowPayPerAcreBtn')?.addEventListener('click', (event
 document.getElementById('cancelPayPerAcre').addEventListener('click', (event) => {
     event.preventDefault();
     hidePayPerAcreModal();
+    // Bailing out of the per-acre modal mid-gate must not strand the roll:
+    // the expense is still due, so the gate comes back — but only if we
+    // actually came through the gate (sheet-opens cancel cleanly).
+    if (opexExpectingPerAcre && opexFromGate) {
+        opexExpectingPerAcre = false;
+        try { showOpexGate(opexRoll, opexPaid); } catch {}
+        try { undoToast('Pick another way to cover the operating expense'); } catch {}
+    } else {
+        opexExpectingPerAcre = false;
+    }
 });
 
 // Event listener for the pay off loan button
@@ -5826,8 +5858,10 @@ function performPayPerAcre() {
             // );
             return;
         }
-        // Pay the amount
-        addCashTransactionValue(-totalPayment, opexExpectingPerAcre ? opexNote(`pay per acre, roll ${opexRoll ?? '?'}`) : 'Pay per acre');
+        // Pay the amount. Gate context is read before clearing: a gate
+        // payment notes the roll, a sheet payment notes plainly.
+        const viaGate = opexExpectingPerAcre && opexFromGate;
+        addCashTransactionValue(-totalPayment, viaGate ? opexNote(`pay per acre, roll ${opexRoll ?? '?'}`) : 'Pay per acre');
         opexExpectingPerAcre = false;
         pushUndoAction({
             label: `Per-acre pay $${totalPayment.toLocaleString()}`,
@@ -6300,11 +6334,11 @@ window.addEventListener('DOMContentLoaded', (event) => {
         });
         document.getElementById('christmasBtn')?.addEventListener('click', () => {
             performChristmas();
-            cashInput.blur();
+            try { cashInput.blur(); } catch {}
         });
         document.getElementById('christmasZeroBtn')?.addEventListener('click', () => {
             performChristmas(0);
-            cashInput.blur();
+            try { cashInput.blur(); } catch {}
         });
 
         // Make roll table payout buttons clickable to add as cash transactions.
@@ -6345,7 +6379,8 @@ window.addEventListener('DOMContentLoaded', (event) => {
                 pushUndoAction({
                     label: `Roll payout $${value.toLocaleString()}`,
                     cash: ledgerLen('cash') - rollCashBefore,
-                    loan: 0
+                    loan: 0,
+                    rollId: lastRollId
                 });
                 console.log(`Roll payout ${text} added to cash transactions`);
                 // Show exactly what was taken, and keep the deal on screen: the
