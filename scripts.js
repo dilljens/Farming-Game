@@ -4969,7 +4969,10 @@ function normalizeSavedState(savedData) {
         ranchRidgeSelections: normalizeRidgeCounts(saved.ranchRidgeSelections),
         // Personal year counter: whole numbers, never below Year 1.
         playerYear: Math.max(1, Math.floor(Number(saved.playerYear) || baseState.playerYear)),
-        // Roll log rides the save so the charts survive a reload.
+        // Roll log rides the save so the charts survive a reload. Only
+        // well-formed faces persist; ids ride along so post-reload undo
+        // still matches the right dot (rollSeq is re-seeded past the max
+        // restored id on load).
         rolls: Array.isArray(saved.rolls)
             ? saved.rolls.filter(r => r && Number(r.v) >= 1 && Number(r.v) <= 6).slice(-500)
             : []
@@ -5127,7 +5130,17 @@ function loadFromLocalStorage() {
         // creation time and game id across both load paths and future reloads.
         localStorage.setItem('farmingGameData', JSON.stringify(data));
         // Restore this device's roll log so the charts survive reloads.
-        try { rollLog = Array.isArray(loadedData?.rolls) ? loadedData.rolls.slice(-500) : []; } catch { rollLog = []; }
+        // Re-seed the id counter past the highest restored id — otherwise
+        // new rolls would reuse ids and undo could pop the wrong dot.
+        try {
+            rollLog = Array.isArray(loadedData?.rolls) ? loadedData.rolls.slice(-500) : [];
+            let top = 0;
+            for (const r of rollLog) {
+                const id = Number(r && r.id) || 0;
+                if (id > top) top = id;
+            }
+            rollSeq = Math.max(rollSeq, top);
+        } catch { rollLog = []; }
         // Blank slate: the peek browser had started a half-finished game (localStorage
         // from an old deploy with stray quantities). Fresh visitors get Hay 1 / Grain 1 /
         // everything else 0 — matching the in-repo defaults in index.html.
