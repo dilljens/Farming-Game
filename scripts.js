@@ -178,6 +178,8 @@ function updateRoomUi() {
     const big = document.getElementById('roomCodeBig');
     const qrBtn = document.getElementById('roomQrBtn');
     const input = document.getElementById('roomCodeInput');
+    const joinBtn = document.getElementById('joinRoomBtn');
+    const makeBtn = document.getElementById('createRoomBtn');
     const leaveBtn = document.getElementById('leaveRoomBtn');
     const status = document.getElementById('roomStatus');
     const joinUrlEl = document.getElementById('roomJoinUrl');
@@ -185,24 +187,33 @@ function updateRoomUi() {
     const hostBadge = document.getElementById('hostBadge');
     const hostControls = document.getElementById('hostControls');
     const roomSettingsBtn = document.getElementById('roomSettingsBtn');
+    const inRoom = !!currentRoomCode;
     if (big) big.textContent = currentRoomCode || '--';
-    if (display) display.classList.toggle('hidden', !currentRoomCode);
-    if (qrBtn) qrBtn.classList.toggle('hidden', !currentRoomCode);
-    if (leaveBtn) leaveBtn.classList.toggle('hidden', !currentRoomCode);
+    if (display) display.classList.toggle('hidden', !inRoom);
+    if (qrBtn) qrBtn.classList.toggle('hidden', !inRoom);
+    if (leaveBtn) leaveBtn.classList.toggle('hidden', !inRoom);
+    // In a room, joining/making another room requires leaving first —
+    // entering a new code mid-game would silently fork the board.
+    if (input) input.classList.toggle('hidden', inRoom);
+    if (joinBtn) joinBtn.classList.toggle('hidden', inRoom);
+    if (makeBtn) makeBtn.classList.toggle('hidden', inRoom);
     if (input && currentRoomCode) input.value = currentRoomCode;
     if (status) {
         if (!currentRoomCode) status.textContent = 'No room — leaderboard is global. Create or join a 2-letter room.';
-        else if (isHost) status.textContent = `In room ${currentRoomCode} — you are HOST — leaderboard is room-scoped`;
-        else status.textContent = `In room ${currentRoomCode} — leaderboard is room-scoped`;
+        else if (isHost) status.textContent = `In room ${currentRoomCode} — you are HOST — leaderboard is room-scoped. Leave to join or make another room.`;
+        else status.textContent = `In room ${currentRoomCode} — leaderboard is room-scoped. Leave to join or make another room.`;
     }
     if (hostBadge) hostBadge.classList.toggle('hidden', !isHost || !currentRoomCode);
     if (hostControls) hostControls.classList.toggle('hidden', !isHost || !currentRoomCode);
-    // Keep settings discoverable in a room even if host identity has not
-    // finished syncing yet; click-time checks provide a useful explanation.
+    // Room Settings is visible to everyone in the room (so guests can
+    // verify the rules they play under), but only the host can change
+    // anything: the form renders read-only for guests, enforced again on
+    // save. The button label says which case you're in.
     if (roomSettingsBtn) {
         roomSettingsBtn.classList.toggle('hidden', !currentRoomCode);
         roomSettingsBtn.disabled = false;
-        roomSettingsBtn.title = isHost ? 'Edit settings for everyone in this room' : 'Verify host status and edit room settings';
+        roomSettingsBtn.textContent = isHost ? 'Room Settings' : 'View Room Settings';
+        roomSettingsBtn.title = isHost ? 'Edit settings for everyone in this room' : 'Read-only — only the host can change settings';
     }
     // Guests in a room get a visible way to become the host (take over / make the game theirs)
     const guestControls = document.getElementById('guestControls');
@@ -2834,17 +2845,33 @@ function setRoomSetupChrome() {
     const title = document.getElementById('roomSetupTitle');
     const sub = document.getElementById('roomSetupSub');
     const confirm = document.getElementById('confirmRoomSetup');
-    if (title) title.textContent = edit ? 'Room Settings' : 'Make Room — game setup';
+    if (title) title.textContent = edit ? (isHost ? 'Room Settings' : 'Room Settings (read-only)') : 'Make Room — game setup';
     if (sub) sub.textContent = edit
-        ? 'Saving applies to everyone in the room immediately — prices, interest, and payouts re-derive on every device.'
+        ? (isHost
+            ? 'Saving applies to everyone in the room immediately — prices, interest, and payouts re-derive on every device.'
+            : 'Only the host can change these — you are viewing the rules you play under.')
         : "Pick a scenario or mix your own rules and numbers, then make the room. The badge in the Market row always shows what's active.";
-    if (confirm) confirm.textContent = edit ? 'Save Settings' : 'Make Room';
+    if (confirm) {
+        confirm.textContent = edit ? (isHost ? 'Save Settings' : 'Close') : 'Make Room';
+    }
+}
+// Guest view: disable every input in the setup form so the modal is
+// strictly read-only. Called with false on open/create to re-enable.
+function setSetupFormReadonly(readonly) {
+    const modal = document.getElementById('roomSetupModal');
+    if (!modal) return;
+    modal.querySelectorAll('input, select, textarea').forEach((el) => {
+        el.disabled = !!readonly;
+    });
+    const tune = document.getElementById('confirmRoomSetup');
+    if (tune) tune.disabled = false; // Close always works
 }
 function openRoomSetup() {
     roomSetupMode = 'create';
     renderSetupForm();
     applySetupScenario('standard');
     setRoomSetupChrome();
+    setSetupFormReadonly(false);
     document.getElementById('roomSetupModal')?.classList.remove('hidden');
 }
 // Host mid-game retune: prefill the same form from the live room rules and
@@ -2868,8 +2895,7 @@ async function openRoomSettings() {
         return;
     }
     if (!isHost) {
-        if (status) status.textContent = 'Only the room host can edit settings. Confirm the host badge or ask the host to transfer host status.';
-        return;
+        if (status) status.textContent = 'Showing room settings (read-only — only the host can change them).';
     }
     roomSetupMode = 'edit';
     renderSetupForm();
@@ -2882,7 +2908,10 @@ async function openRoomSettings() {
     });
     syncSettingsInputs('setup', r);
     syncSetupTuning(r);
+    // Read-only for non-hosts: same modal, everything disabled, no save.
+    // (Save is also re-checked server-side, so this is UX, not security.)
     setRoomSetupChrome();
+    setSetupFormReadonly(!isHost);
     document.getElementById('roomSetupModal')?.classList.remove('hidden');
 }
 async function saveRoomSettings(rules) {
@@ -2921,11 +2950,14 @@ async function saveRoomSettings(rules) {
 }
 function hideRoomSetup() {
     document.getElementById('roomSetupModal')?.classList.add('hidden');
+    setSetupFormReadonly(false);
 }
 
 document.getElementById('cancelRoomSetup')?.addEventListener('click', hideRoomSetup);
 document.getElementById('roomSetupModal')?.addEventListener('click', (e) => { if (e.target.id === 'roomSetupModal') hideRoomSetup(); });
 document.getElementById('confirmRoomSetup')?.addEventListener('click', async () => {
+    // Guest read-only view: Close dismisses, nothing saves.
+    if (roomSetupMode === 'edit' && !isHost) { hideRoomSetup(); return; }
     const rules = readSetupRules();
     hideRoomSetup();
     if (roomSetupMode === 'edit') {
