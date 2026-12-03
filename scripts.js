@@ -1,3 +1,29 @@
+// Farming Game — all client logic (single flat file, no build step).
+// Sections below run top-to-bottom at load; every function is top-level
+// so any section can call any other. Pure math lives in pricing.js
+// (tested), time helpers in game-time.js, backend adapter in backend.js.
+//
+// INDEX (line numbers drift — `grep -n "^// ---" scripts.js` refreshes):
+//   Room lobby ........... ~52    identity, rooms, QR, host handoff
+//   Christmas ............ ~660   $5k gift / $0 year-advance, year undo
+//   Undo journal ......... ~780   pushUndoAction / undoLastAction + legs
+//   Ledger ................ ~890   entries, totals, cash/loan math, interest
+//   Net worth history .... ~1400   per-player history cache + seeding
+//   Progress chart ....... ~1560   net-worth lines, hybrid $0–100k/log axis
+//   Market ctx/prices .... ~1650   room snapshot -> computeMarketPrice
+//   Game archive ......... ~1940   6-month local archive, chart selector
+//   Roll/luck charts ..... ~2010   per-player dots + frequency + picker
+//   Screens/view/theme ... ~2240   mobile tabs, view mode, night mode
+//   Chart zoom ........... ~2400   wheel/pinch/pan + reset
+//   Room wiring .......... ~2420   create/join/leave/claim-host/QR
+//   Room setup ........... ~2470   scenarios, rules, tuning, econ numbers
+//   Dice ................. ~3120   digital dice, roll tables, masking
+//   Trades ................ ~3420   buy/sell/auction/bids/close/listener
+//   Opex gate ............ ~5320   one bill per roll, win check on close
+//   Reset ................ ~5920   room/global/self reset + performReset
+//   Ledger edit .......... ~6080   fix past amounts/memos (no undo)
+//   Buy modal ............ ~6740   down-payment financing, Uncle Burt
+//   Init ................. ~6230+  DOMContentLoaded wiring (runs at load)
 // Backend imports — local PostgREST adapter (same call surface as the
 // Firebase SDK it replaces). See backend/AI_BACKEND.md. Point the game at
 // another backend via localStorage 'fgBackendUrl' or window.FG_BACKEND_URL.
@@ -448,7 +474,6 @@ window.addEventListener('online', () => {
 });
 
 function calculateNet() {
-    //console.log('Calculating net values...');
     const rows = document.querySelectorAll('#spreadsheet tr');
 
     rows.forEach((row, index) => {
@@ -1303,7 +1328,6 @@ function sendDataToServer(totalWorth, generation = leaderboardSaveGeneration) {
     const usernameCell = document.getElementById('editableUsername');
     const username = usernameCell.innerText.trim();
 
-    // console.log('Sending data to server:', { username: username, networth: totalWorth });
     // Check if username is valid
     if (username === '' || username === 'Enter name') {
         console.log('Invalid username, not sending data');
@@ -4495,7 +4519,6 @@ function makeEditableCellsExitOnEnter() {
 
 // This function should be called during initial setup and whenever new editable cells are added
 makeEditableCellsExitOnEnter();
-//console.log('log working')
 function numberWithCommasAndDecimals(x) {
     // Whole dollars only — the game never deals in cents, so no ".00".
     // Name kept so the existing call sites don't change.
@@ -4510,7 +4533,6 @@ function numberWithCommasAndDecimals(x) {
 }
 
 // Example usage:
-//console.log(numberWithCommasAndDecimals('1107.1')); // Should log '1,107'
 
 // Payout cells stay masked (•••) until the player taps one: rolling should
 // reveal what you earned, not advertise it beforehand. The real amount rides
@@ -4911,7 +4933,6 @@ function saveQuantitiesToLocalStorage() {
 
     // Transactions are already maintained in the global data object
     // Don't read from DOM as it only shows 10 entries
-    // console.log("Data to be saved:", data);
     // Save the updated data to localStorage
     localStorage.setItem('farmingGameData', JSON.stringify(data));
 }
@@ -4987,8 +5008,6 @@ function loadFromLocalStorage() {
         const usernameCell = document.getElementById('editableUsername');
         usernameCell.innerText = data.username || 'Enter name';
         // Debugging: Log out loaded transaction data
-        // console.log("Loaded transactions for cash:", loadedData.transactions.cash);
-        // console.log("Loaded transactions for loan:", loadedData.transactions.loan);
         updateTotals();
         calculateNet();
         updatePlayerYearLine();
@@ -5231,7 +5250,6 @@ function performPayOffLoan() {
     const payoffAmount = parseFloat(slider.value) || 0;
     
     if (payoffAmount <= 0) {
-        // alert('Please enter a valid payment amount.');
         return;
     }
     
@@ -5240,7 +5258,6 @@ function performPayOffLoan() {
     const maxPayoff = Math.min(currentCash, currentLoan);
     
     if (payoffAmount > maxPayoff) {
-        // alert(`Maximum payoff is $${maxPayoff.toLocaleString()}. You cannot pay more than your available cash ($${currentCash.toLocaleString()}) or your current loan ($${currentLoan.toLocaleString()}).`);
         return;
     }
     
@@ -5822,7 +5839,6 @@ function performPayPerAcre() {
     const custom = payCustomTotal();
     const selectedButton = document.querySelector('.pay-acre-button.selected');
     if (!(custom > 0) && !selectedButton) {
-        // alert('Please select a payment option.');
         return;
     }
     
@@ -5832,7 +5848,6 @@ function performPayPerAcre() {
     const totalPayment = custom > 0 ? custom : acres * perAcreValue;
     
     if (totalPayment <= 0) {
-        // alert('No acres to process.');
         return;
     }
     
@@ -5849,13 +5864,6 @@ function performPayPerAcre() {
     } else {
         // For pay mode, check if we have enough cash
         if (currentCash < totalPayment) {
-            // alert(
-            //     'Insufficient cash to pay. You need $' +
-            //         totalPayment.toLocaleString() +
-            //         ' but only have $' +
-            //         currentCash.toLocaleString() +
-            //         '.'
-            // );
             return;
         }
         // Pay the amount. Gate context is read before clearing: a gate
@@ -6079,7 +6087,6 @@ async function performReset(opts = {}) {
     updateTotals(); // Updates all totals
     calculateNet();
     updatePlayerYearLine();
-    // updateNetCash();
     // Repopulate the roll table
     populateRollTable();
     recordHistoryPoint(getCurrentTotalWorthFromDOM() || 0);
@@ -6244,7 +6251,6 @@ function clearTransactionsExceptFirst(transactionClass) {
     });
 }
 
-// document.getElementById('resetButton').addEventListener('click', resetData); 
 
 document.querySelectorAll('.editable').forEach(cell => {
     cell.addEventListener('input', saveQuantitiesToLocalStorage);
@@ -6306,7 +6312,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
         const stamp = document.getElementById('buildStamp');
         if (stamp) stamp.textContent = `v${GAME_VERSION} · build ${token}`;
     } catch {}
-    //console.log(document.getElementById('cashInput'));
     makeEditableCellsExitOnEnter();
     const cashUndoCell = document.getElementById('cashUndoCell');
     if (cashUndoCell) {
@@ -6418,7 +6423,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
 
         cashInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                //console.log('Enter pressed on cashInput');
                 handleTransaction('cashInput', 'cash-transaction', 'cash-total');
                 cashInput.blur();
                 e.preventDefault();
@@ -6734,7 +6738,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
             const cost = parseFloat(costRaw) || 0;
             const totalCost = cost; // Always buy 1
             if (totalCost <= 0) {
-                // alert('Cost is invalid.');
                 return;
             }
 
@@ -6743,8 +6746,8 @@ window.addEventListener('DOMContentLoaded', (event) => {
         });
     });
 
-    // --- Uncle Burt card: event card that sells 1 hay for half the current ---
-    // --- hay value (live Cost column, market-adjusted), rounded to $100. ---
+    // --- Uncle Burt card: event card that sells 1 hay for half the ---
+    // --- current hay value (live Cost column), rounded to $100. ---
 // Uses the same financing rules as the buy modal (down payment >= 20% min,
 // rest on the loan, debt-cap gated, one undoable action, qty +1, ledger
 // lines carry their own notes so memos never desync from amounts).
@@ -7093,7 +7096,6 @@ function buyUncleBurtHay() {
 
         // Check if the remainder loan fits the debt limit.
         if (currentLoanTotal + loanAmount > debtCap()) {
-            // alert('Loan would exceed the debt limit. Current debt: $' + currentLoanTotal.toLocaleString() + ', Additional loan: $' + loanAmount.toLocaleString() + '.');
             return;
         }
 
@@ -7157,7 +7159,6 @@ function buyUncleBurtHay() {
         populateRollTable();
         saveQuantitiesToLocalStorage();
 
-        // alert(`Purchased ${qtyIncrease} ${currentAsset}${ridgeMsg} for $${currentTotalCost.toLocaleString()}. Down payment: $${downPayment.toLocaleString()}, Loan: $${loanAmount.toLocaleString()}`);
         buyModal.classList.add('hidden');
     });
 
