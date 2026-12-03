@@ -2492,7 +2492,7 @@ const RULE_LABELS = {
 };
 const RULE_DESCRIPTIONS = {
     seasons: 'Prices start normal and walk up and down as the room harvests: each crop runs its own cycle sized by player count, peaking at +25%.',
-    rubberband: 'Once the room leader passes $70k net worth, the leader pays extra and the trailer saves on everything.',
+    rubberband: 'Once the room leader passes $70k net worth, the leader pays extra and the trailer saves on everything. Individual prices stay shared — the discount applies room-wide off the average.',
     estate: 'Adds a shared surcharge: crops per unit and farms/equipment per unit owned past the starting grant, cattle per 2 head — all off room-average ownership.',
     progestate: 'Same base as Estate but the surcharge steepens past room-average+2: steps 1–2 at the tuned %, steps 3–4 double, step 5+ triple-plus. The leader\'s 8th farm costs ~2x the trailer\'s 3rd. Wins over Estate if both are ticked.',
     balance: 'Crowded crops cost up to $1,000 over base in $100 tickets; ignored ones discount the same way. Hay caps at $20k, fruit floors at $20k.',
@@ -2505,14 +2505,14 @@ const RULE_DESCRIPTIONS = {
 let setupScenarioKey = 'standard';
 
 // One slider per market rule, set at room creation. Strengths scale how
-// hard seasons/balance bite (100% = classic); individual rank-based
-// rubberband prices are neutral under shared-cost pricing; estate uses
-// room-average ownership so every player gets the same quote;
+// hard seasons/balance bite (100% = classic); rubber-band sets the leader
+// tax / trailer aid % (positional: leader pays extra, trailer saves);
+// estate uses room-average ownership so every player gets the same quote;
 // events sets the max walk swing %. Economy/Harvest have no row — their
 // number groups below are the tuning.
 const RULE_TUNING_SPECS = {
     seasons: { label: 'Effect strength', min: 0, max: 200, step: 10, def: 100, desc: 'How hard the harvest wave swings prices. 100% is classic; 0% holds everything at base.' },
-    rubberband: { label: 'Leader tax / trailer aid', min: 0, max: 30, step: 1, def: 10, suffix: '%', desc: 'Kept for legacy room settings; individual price differences are disabled so all players see the same costs.' },
+    rubberband: { label: 'Leader tax / trailer aid', min: 0, max: 30, step: 1, def: 10, suffix: '%', desc: 'Positional pricing: the room leader pays extra, the trailer saves, everyone else pays base. Only switches on once the leader holds $70k+.' },
     estate: { label: 'Shared extra cost per unit', min: 0, max: 50, step: 5, def: 10, suffix: '%', desc: 'Adds the same surcharge to everyone: crops and farms/equipment per owned unit past the starting grant, cattle per 2 head, all off room-average ownership.' },
     progestate: { label: 'Base extra cost per unit', min: 0, max: 50, step: 5, def: 10, suffix: '%', desc: 'Base % for steps 1–2 over room average; steps 3–4 pay double, step 5+ pays 3.5x. Steepens the comeback slope for runaway leaders.' },
     balance: { label: 'Effect strength', min: 0, max: 200, step: 10, def: 100, desc: 'How hard demand pushes in $100 tickets (100% = up to ±$1,000). 0% silences it.' },
@@ -6357,9 +6357,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
                     return;
                 }
 
-                // Debug logging to trace roll button clicks
-                console.log('Roll button clicked');
-
                 const text = (btn.dataset.amount || btn.textContent || '').trim();
                 if (!text) return;
 
@@ -6382,7 +6379,6 @@ window.addEventListener('DOMContentLoaded', (event) => {
                     loan: 0,
                     rollId: lastRollId
                 });
-                console.log(`Roll payout ${text} added to cash transactions`);
                 // Show exactly what was taken, and keep the deal on screen: the
                 // numbers stay collectable until a new roll is marked, so the
                 // table can never disagree with the cash that came in.
