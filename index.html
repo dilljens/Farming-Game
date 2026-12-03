@@ -45,12 +45,19 @@
           <button id="extraRulesButton" type="button" class="rounded-full bg-green-800 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800" title="How each rule and number works in this room">
             Extra Rules
           </button>
-          <button id="viewModeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between tabbed mobile view and full desktop view">
-            📱 Mobile
-          </button>
-          <button id="themeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between light and night mode">
-            🌙 Dark
-          </button>
+          <div class="relative">
+            <button id="menuBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Display options" aria-haspopup="true" aria-expanded="false">
+              ☰ Menu
+            </button>
+            <div id="menuDropdown" class="hidden absolute left-1/2 -translate-x-1/2 mt-1 w-44 rounded-lg border border-gray-300 bg-white shadow-lg z-50 overflow-hidden">
+              <button id="viewModeBtn" type="button" class="block w-full text-left px-3 py-2 text-sm text-gray-800 hover:bg-gray-100" title="Swap between tabbed mobile view and full desktop view">
+                📱 Mobile
+              </button>
+              <button id="themeBtn" type="button" class="block w-full text-left px-3 py-2 text-sm text-gray-800 hover:bg-gray-100" title="Swap between light and night mode">
+                🌙 Dark
+              </button>
+            </div>
+          </div>
         </div>
 
           <div class="hidden relative z-10" id="resetModal" aria-labelledby="modal-title" role="dialog" aria-modal="true">

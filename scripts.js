@@ -2413,6 +2413,30 @@ function applyTheme(mode, opts = {}) {
 document.getElementById('themeBtn')?.addEventListener('click', () => {
     applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
 });
+// ☰ Menu dropdown: houses the Mobile-tabs and Dark-mode toggles so the
+// header row stays at Game Reset + Extra Rules + menu. Closes on select,
+// outside tap, or Escape. Buttons keep their ids so existing wiring works.
+function setMenuOpen(open) {
+    const dd = document.getElementById('menuDropdown');
+    const btn = document.getElementById('menuBtn');
+    if (!dd || !btn) return;
+    dd.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(!!open));
+}
+document.getElementById('menuBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const dd = document.getElementById('menuDropdown');
+    setMenuOpen(!!dd?.classList.contains('hidden'));
+});
+document.getElementById('menuDropdown')?.addEventListener('click', (e) => {
+    if (e.target.closest?.('#viewModeBtn,#themeBtn')) setMenuOpen(false);
+});
+document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('#menuDropdown,#menuBtn')) setMenuOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setMenuOpen(false);
+});
 document.querySelectorAll('#screenTabs button[data-screen]').forEach((btn) => {
     btn.addEventListener('click', () => setScreen(btn.dataset.screen));
     btn.title = 'Alt+Z previous screen, Alt+X next screen';
