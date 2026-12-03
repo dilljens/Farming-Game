@@ -834,6 +834,8 @@ function pushUndoAction(action) {
     // A silently rejected add (cash floor, debt cap) leaves ledger lengths
     // unchanged — record nothing so undo never pops a no-op. Year-only
     // actions (e.g. $0 Christmas) are still recorded so the year can undo.
+    // Payout collects also record nothing when no ledger line landed, so
+    // Undo skips empty collects instead of popping the previous action.
     if (cash === 0 && loan === 0 && !action.qty && !action.ridge && !action.year) return;
     const log = ensureActionLog();
     log.push({
@@ -3536,7 +3538,13 @@ function recordRoll(v) {
     if (!(n >= 1 && n <= 6)) return;
     rollSeq += 1;
     lastRollId = rollSeq;
-    rollLog.push({ t: Date.now(), v: n, id: rollSeq });
+    // Monotonic timestamps: Date.now() can repeat within the same ms on
+    // fast taps, which folded distinct rolls onto one chart x. Bump past
+    // the last entry instead (same pattern as recordHistoryPoint).
+    let now = Date.now();
+    const last = rollLog[rollLog.length - 1];
+    if (last && now <= last.t) now = last.t + 1;
+    rollLog.push({ t: now, v: n, id: rollSeq });
     if (rollLog.length > 500) rollLog = rollLog.slice(-500);
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
