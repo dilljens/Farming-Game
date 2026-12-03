@@ -2230,7 +2230,7 @@ function myPlayerName() {
                     },
                     scales: {
                         x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { display: false } },
-                        y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, callback: (v) => `— ${ROLL_LABELS[Math.round(v) - 1] || ''} —` }, grid: { display: false } }
+                        y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, autoSkip: false, callback: (v) => { const f = Math.round(Number(v)); return (f >= 1 && f <= 6) ? String(f) : ''; } }, grid: { display: false } }
                     }
                 }
             });
