@@ -1587,7 +1587,7 @@ function buildChartDatasets(data) {
             && ((p.roomCode ?? null) === (group.roomCode ?? null)));
         const year = Math.max(1, Math.floor(Number(src?.playerYear) || 1));
         return {
-            // y is pre-mapped through the hybrid worth axis (linear $0–60k,
+            // y is pre-mapped through the hybrid worth axis (linear $0–100k,
             // log above) — Chart.js draws it as a plain linear scale.
             label: `${group.username} (Y${year})`,
             data: elapsedHistory.map(point => ({ x: point.x, y: worthAxisPos(point.v) })),
@@ -1853,14 +1853,14 @@ function createProgressChart() {
                     grid: { display: false }
                 },
                 y: {
-                    // Hybrid axis: linear $0–60k (every game starts at
-                    // $35k, spending can reach $0), logarithmic above. A
-                    // pure log axis can't show $0 at all and flattened
-                    // every opening move onto the floor.
+                    // Hybrid axis: linear $0–100k in even $25k steps
+                    // (every game starts at $35k, spending can reach $0),
+                    // logarithmic above. A pure log axis can't show $0 at
+                    // all and flattened every opening move onto the floor.
                     type: 'linear',
                     min: 0,
                     max: worthAxisPos(yRange.max),
-                    title: { display: true, text: 'Net worth (linear to $60k, log above)', color: ink.text },
+                    title: { display: true, text: 'Net worth (linear to $100k, log above)', color: ink.text },
                     ticks: {
                         font: { size: 10 },
                         color: ink.text,
@@ -1888,17 +1888,17 @@ function createProgressChart() {
     progressChart.$defaultWindow = initialWindow;
 }
 
-// Log-axis breakpoints sized for this game: every player starts at $35k,
-// but spending and debt can take anyone to $0 — so the axis opens at zero.
-// A linear $0–60k band keeps the start and the early buys readable, then
-// log-style money steps to $1M+. Nobody's opening moves flatten onto a
-// log floor, and nobody's bust flattens off the bottom either.
+// Log-axis breakpoints sized for this game: everyone starts at $35k and
+// spending or debt can reach $0 — so the axis opens at zero. A linear
+// $0–100k band in even $25k steps keeps the start and the early buys
+// readable, then log-style steps to $1M+. Nobody's opening moves flatten
+// onto a log floor, and nobody's bust flattens off the bottom either.
 const CHART_FLOOR = 0;
-const CHART_LINEAR_MAX = 60000;
-const WORTH_TICKS = [0, 35000, 40000, 50000, 60000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
+const CHART_LINEAR_MAX = 100000;
+const WORTH_TICKS = [0, 25000, 50000, 75000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
 const CHART_MIN_WORTH = 0;
 const CHART_DEFAULT_MAX = 1000000;
-// Piecewise position: linear $0–60k, then logarithmic above. Matches the
+// Piecewise position: linear $0–100k, then logarithmic above. Matches the
 // tick layout so gridlines land exactly on the labels.
 function worthAxisPos(v) {
     const n = Math.max(CHART_FLOOR, Number(v) || 0);
@@ -1911,7 +1911,7 @@ function worthAxisValue(pos) {
     return CHART_LINEAR_MAX * Math.pow(10, p - 1);
 }
 function chartWorthRange(datasets) {
-    // Datasets store axis-mapped y (linear $0–60k, log above) — unmap to
+    // Datasets store axis-mapped y (linear $0–100k, log above) — unmap to
     // dollars before finding the peak.
     let peak = 0;
     for (const d of datasets || []) {
