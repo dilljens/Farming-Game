@@ -134,6 +134,16 @@ input[type="number"] {
     min-height: 32px;
     cursor: pointer;
 }
+/* Larger variant of the undo pill for primary actions (auction). Keeps
+   the cream fill and dark text, adds the requested black border. */
+.undo-btn-lg {
+    font-size: 16px;
+    padding: 12px 20px;
+    border: 2px solid #000 !important;
+}
+body[data-theme="dark"] .undo-btn-lg {
+    border-color: #000 !important;
+}
 .undo-btn:hover { background: linear-gradient(180deg, #fffdf6, #e4d09a); }
 .undo-btn:active { background: #dcc184; }
 /* Cash/loan entry inputs are text (not number) so mobile keyboards can
