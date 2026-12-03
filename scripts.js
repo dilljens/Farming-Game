@@ -1587,8 +1587,10 @@ function buildChartDatasets(data) {
             && ((p.roomCode ?? null) === (group.roomCode ?? null)));
         const year = Math.max(1, Math.floor(Number(src?.playerYear) || 1));
         return {
+            // y is pre-mapped through the hybrid worth axis (linear $0–35k,
+            // log above) — Chart.js draws it as a plain linear scale.
             label: `${group.username} (Y${year})`,
-            data: elapsedHistory.map(point => ({ x: point.x, y: point.v })),
+            data: elapsedHistory.map(point => ({ x: point.x, y: worthAxisPos(point.v) })),
             borderColor: color,
             backgroundColor: color,
             tension: 0, // straight segments: smoothing overshoots below zero on sharp moves
@@ -1771,7 +1773,7 @@ function createProgressChart() {
     if (!src.current) {
         const start = Number(data?.game?.createdAt) || Date.now();
         const pts = buildElapsedHistory(src.history || [], start, Infinity)
-            .map((p) => ({ x: p.x, y: p.v }));
+            .map((p) => ({ x: p.x, y: worthAxisPos(p.v) }));
         datasets = pts.length ? [{
             label: 'This game (past)', data: pts, borderColor: '#2563eb', backgroundColor: '#2563eb',
             tension: 0, pointRadius: 0, borderWidth: 2, fill: false, spanGaps: true
@@ -1811,7 +1813,13 @@ function createProgressChart() {
                     callbacks: {
                         title: (items) => items.length
                             ? `Game time ${formatGameTime(items[0].parsed.x)}`
-                            : ''
+                            : '',
+                        // y is axis-mapped; show the real dollar value.
+                        label: (item) => {
+                            const v = Math.round(worthAxisValue(item.parsed.y));
+                            const who = item.dataset?.label || '';
+                            return ` ${who}: $${v.toLocaleString('en-US')}`;
+                        }
                     }
                 },
                 zoom: {
@@ -1845,30 +1853,31 @@ function createProgressChart() {
                     grid: { display: false }
                 },
                 y: {
-                    // Log scale: net worth spans $5k → $1M+, and a linear axis
-                    // flattened the early game into the floor.
-                    type: 'logarithmic',
-                    min: yRange.min,
-                    max: yRange.max,
-                    title: { display: true, text: 'Net worth (log scale)', color: ink.text },
+                    // Hybrid axis: linear $0–35k (every game starts here),
+                    // logarithmic above. A pure log axis can't show $0 at
+                    // all and flattened every opening move onto the floor.
+                    type: 'linear',
+                    min: 0,
+                    max: worthAxisPos(yRange.max),
+                    title: { display: true, text: 'Net worth (linear to $35k, log above)', color: ink.text },
                     ticks: {
                         font: { size: 10 },
                         color: ink.text,
                         // Compact ($1M, $250k) so wide values don't squeeze
                         // the plot off narrow phone screens.
                         callback: (v) => {
-                            const n = Number(v) || 0;
+                            const n = worthAxisValue(v);
                             const a = Math.abs(n);
                             if (a >= 1000000) return `$${parseFloat((n / 1000000).toFixed(1))}M`;
                             if (a >= 1000) return `$${parseFloat((n / 1000).toFixed(1))}k`;
-                            return `$${n}`;
+                            return `$${Math.round(n)}`;
                         }
                     },
-                    // Human breakpoints rather than Chart.js's log defaults.
+                    // Human breakpoints rather than linear defaults.
                     afterBuildTicks: (axis) => {
                         axis.ticks = WORTH_TICKS
                             .filter((v) => v >= yRange.min && v <= yRange.max)
-                            .map((v) => ({ value: v }));
+                            .map((v) => ({ value: worthAxisPos(v) }));
                     },
                     grid: { color: ink.grid }
                 }
@@ -1878,16 +1887,33 @@ function createProgressChart() {
     progressChart.$defaultWindow = initialWindow;
 }
 
-// Log-axis breakpoints sized for this game: most games end between $100k and
-// $1M, so the axis always reaches $1M and uses round money steps in between.
-const WORTH_TICKS = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
-const CHART_MIN_WORTH = 1000;   // below this the log axis gets noisy
+// Log-axis breakpoints sized for this game: linear detail $0–35k (where
+// every game starts and early moves happen), then log-style money steps
+// to $1M+. The custom axis below maps $0–35k to its own band and log-scales
+// above, so nobody's opening moves flatten onto the floor.
+const CHART_LINEAR_MAX = 35000;
+const WORTH_TICKS = [0, 5000, 10000, 15000, 25000, 35000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
+const CHART_MIN_WORTH = 0;
 const CHART_DEFAULT_MAX = 1000000;
+// Piecewise position: linear $0–35k, then logarithmic above. Matches the
+// tick layout so gridlines land exactly on the labels.
+function worthAxisPos(v) {
+    const n = Math.max(0, Number(v) || 0);
+    if (n <= CHART_LINEAR_MAX) return n / CHART_LINEAR_MAX;
+    return 1 + Math.log10(n / CHART_LINEAR_MAX);
+}
+function worthAxisValue(pos) {
+    const p = Number(pos) || 0;
+    if (p <= 1) return p * CHART_LINEAR_MAX;
+    return CHART_LINEAR_MAX * Math.pow(10, p - 1);
+}
 function chartWorthRange(datasets) {
+    // Datasets store axis-mapped y (linear $0–35k, log above) — unmap to
+    // dollars before finding the peak.
     let peak = 0;
     for (const d of datasets || []) {
         for (const p of d.data || []) {
-            const v = Number(p && p.y);
+            const v = worthAxisValue(Number(p && p.y));
             if (Number.isFinite(v) && v > peak) peak = v;
         }
     }
