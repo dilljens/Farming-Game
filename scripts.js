@@ -2152,6 +2152,30 @@ function myPlayerName() {
             pointHoverRadius: 6
             };
         });
+        // Guide lines at faces 1-6 so the y value of any dot is
+        // readable at a glance. Dashed grey, no legend entry, no
+        // tooltip — they span the visible time window and follow zoom.
+        try {
+            const xs = sets.flatMap(s => s.data.map(d => d.x));
+            if (xs.length) {
+                const lo = Math.min(...xs), hi = Math.max(...xs);
+                const pad = Math.max(60000, (hi - lo) * 0.05);
+                for (let face = 1; face <= 6; face++) {
+                    sets.push({
+                        label: `— ${face}`,
+                        data: [{ x: lo - pad, y: face }, { x: hi + pad, y: face }],
+                        backgroundColor: 'transparent',
+                        borderColor: 'rgba(128,128,128,0.45)',
+                        borderDash: [5, 5],
+                        borderWidth: 1,
+                        pointRadius: 0,
+                        pointHoverRadius: 0,
+                        showLine: true,
+                        tension: 0
+                    });
+                }
+            }
+        } catch {}
         if (!rollChart) {
             rollChart = new Chart(canvas1.getContext('2d'), {
                 type: 'scatter',
@@ -2159,16 +2183,27 @@ function myPlayerName() {
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     plugins: {
-                        legend: { display: true, labels: { color: ink.text, boxWidth: 12 } },
+                        legend: {
+                            display: true,
+                            labels: {
+                                color: ink.text,
+                                boxWidth: 12,
+                                // Guide lines are visual aids, not data —
+                                // keep them out of the legend.
+                                filter: (item) => !String(item.text || '').startsWith('— ')
+                            }
+                        },
                         tooltip: {
                             backgroundColor: ink.tooltipBg, titleColor: ink.tooltipText, bodyColor: ink.tooltipText,
                             callbacks: {
                                 // Dots are jittered so same-face repeats don't
                                 // fold onto one pixel — show the true face.
+                                // Guide lines carry no tooltip.
                                 title: (items) => items.length
                                     ? `${items[0].dataset?.label || 'Roll'} — ${formatGameTime(items[0].parsed.x)}`
                                     : '',
                                 label: (item) => {
+                                    if (String(item.dataset?.label || '').startsWith('— ')) return '';
                                     const face = luckTrueFace.get(item.raw?._rk) ?? Math.round(item.parsed.y);
                                     return ` Rolled a ${face}`;
                                 }
