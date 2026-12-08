@@ -477,6 +477,29 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPendingLeaderboardSave();
 });
 window.addEventListener('pagehide', () => { flushPendingLeaderboardSave(); });
+// Offline queue banner: the game keeps working from the service-worker
+// shell + localStorage ledger; board sync retries when the network
+// returns (retry + 'online' flush below already handle the send side).
+function paintOfflineBanner() {
+    try {
+        let el = document.getElementById('offlineBanner');
+        const off = navigator.onLine === false;
+        if (off && !el) {
+            el = document.createElement('div');
+            el.id = 'offlineBanner';
+            el.setAttribute('role', 'status');
+            el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:8px;background:#92400e;color:#fef3c7;padding:6px 14px;border-radius:9999px;font-size:12px;font-weight:700;z-index:70;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+            el.textContent = 'Offline — playing locally, will sync when reconnected';
+            document.body.appendChild(el);
+        } else if (!off && el) {
+            el.remove();
+            undoToast('Back online — board syncing');
+        }
+    } catch {}
+}
+window.addEventListener('online', paintOfflineBanner);
+window.addEventListener('offline', paintOfflineBanner);
+try { paintOfflineBanner(); } catch {}
 window.addEventListener('online', () => {
     try {
         if (leaderboardSaveRetryTimer) { clearTimeout(leaderboardSaveRetryTimer); leaderboardSaveRetryTimer = null; }
@@ -1418,10 +1441,31 @@ function sendDataToServerAfterSeed(totalWorth, username, generation) {
     // Serialize whole-document writes so an older save cannot finish after a
     // newer one. Reset increments the generation and makes queued old writes
     // no-ops before they can restore the previous game state.
+    // Split-brain guard: stamp every write with the device's local clock.
+    // A stale device coming back online with an older dirtyAt must not
+    // clobber a fresher board — the backend keeps last-write-wins, so we
+    // check the server's updatedAt first and rebase our local-only points
+    // onto it instead of overwriting (see mergeRemoteLedger below).
+    payload.dirtyAt = Date.now();
     const userDocRef = doc(db, 'leaderboard', auth.currentUser.uid);
     leaderboardWriteQueue = leaderboardWriteQueue
-        .then(() => {
+        .then(async () => {
             if (generation !== leaderboardSaveGeneration) return;
+            try {
+                const snap = await getDoc(userDocRef);
+                if (snap.exists()) {
+                    const remote = snap.data() || {};
+                    const remoteTs = Number(new Date(remote.updatedAt || 0).getTime());
+                    const localBase = Number(data?.game?.createdAt) || 0;
+                    // Another device (or a newer session here) wrote after
+                    // our game started: adopt their ledger/history deltas
+                    // rather than overwriting with our older snapshot.
+                    if (Number.isFinite(remoteTs) && remoteTs > (payload.dirtyAt - 1000) && remote.gameId !== data.game.id) {
+                        try { mergeRemoteLedger(remote); } catch {}
+                        return;
+                    }
+                }
+            } catch {}
             return setDoc(userDocRef, payload);
         })
         .then(() => {
@@ -2490,6 +2534,7 @@ function applyViewMode(mode, opts = {}) {
     try { document.body.dataset.view = m; } catch {}
     const btn = document.getElementById('viewModeBtn');
     if (btn) btn.textContent = m === 'mobile' ? '🖥️ Desktop page' : '📱 Mobile tabs';
+    try { paintFeedbackButtons(); } catch {}
     try { if (!opts.skipSave) localStorage.setItem('fgViewMode', m); } catch {}
     if (m === 'desktop') {
         for (const panel of document.querySelectorAll('[data-screen-panel]')) panel.classList.remove('screen-hidden');
@@ -2521,7 +2566,8 @@ function applyTheme(mode, opts = {}) {
     const wasDark = document.body?.dataset?.theme === 'dark';
     try { document.body.dataset.theme = m; } catch {}
     const btn = document.getElementById('themeBtn');
-    if (btn) btn.textContent = m === 'dark' ? '☀️ Light' : '🌙 Dark';
+    if (btn) btn.textContent = m === 'dark' ? '☀️ Light mode' : '🌙 Dark mode';
+    try { paintFeedbackButtons(); } catch {}
     try {
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', m === 'dark' ? '#111827' : '#5fd7a9');
@@ -2533,6 +2579,47 @@ function applyTheme(mode, opts = {}) {
 }
 document.getElementById('themeBtn')?.addEventListener('click', () => {
     applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+});
+// ☰ Menu dropdown: display + feedback options in one place so the header
+// stays at Game Reset + Extra Rules + Menu. Closes on select, outside tap,
+// or Escape. Buttons keep their ids so existing wiring keeps working.
+function paintFeedbackButtons() {
+    try {
+        const s = document.getElementById('soundBtn');
+        if (s) s.textContent = `${feedbackEnabled('sound') ? '🔊' : '🔇'} Sound: ${feedbackEnabled('sound') ? 'on' : 'off'}`;
+        const h = document.getElementById('hapticsBtn');
+        if (h) h.textContent = `${feedbackEnabled('haptics') ? '📳' : '🚫'} Haptics: ${feedbackEnabled('haptics') ? 'on' : 'off'}`;
+    } catch {}
+}
+function setMenuOpen(open) {
+    const dd = document.getElementById('menuDropdown');
+    const btn = document.getElementById('menuBtn');
+    if (!dd || !btn) return;
+    if (open) paintFeedbackButtons();
+    dd.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(!!open));
+}
+document.getElementById('menuBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const dd = document.getElementById('menuDropdown');
+    setMenuOpen(!!dd?.classList.contains('hidden'));
+});
+document.getElementById('menuDropdown')?.addEventListener('click', (e) => {
+    if (e.target.closest?.('#viewModeBtn,#themeBtn,#soundBtn,#hapticsBtn')) setMenuOpen(false);
+});
+document.getElementById('soundBtn')?.addEventListener('click', () => {
+    try { localStorage.setItem('fgSound', feedbackEnabled('sound') ? 'off' : 'on'); } catch {}
+    paintFeedbackButtons();
+});
+document.getElementById('hapticsBtn')?.addEventListener('click', () => {
+    try { localStorage.setItem('fgHaptics', feedbackEnabled('haptics') ? 'off' : 'on'); } catch {}
+    paintFeedbackButtons();
+});
+document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('#menuDropdown,#menuBtn')) setMenuOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setMenuOpen(false);
 });
 document.querySelectorAll('#screenTabs button[data-screen]').forEach((btn) => {
     btn.addEventListener('click', () => setScreen(btn.dataset.screen));
@@ -3675,6 +3762,15 @@ try {
 // Tap feedback for EVERY button: a dip + ripple at the tap point + a short
 // click-pop, so desktop clicks and phone taps both feel answered. Light
 // buttons ripple white, dark-on-light pills ripple dark (per-button class).
+// Sound + haptics honor the Menu toggles (persisted, default ON): silent
+// mode skips both without touching the visual ripple.
+function feedbackEnabled(kind) {
+    try {
+        if (kind === 'sound') return localStorage.getItem('fgSound') !== 'off';
+        if (kind === 'haptics') return localStorage.getItem('fgHaptics') !== 'off';
+    } catch {}
+    return true;
+}
 document.addEventListener('pointerdown', (e) => {
     const btn = e.target.closest?.('button');
     if (!btn || btn.disabled) return;
@@ -3692,13 +3788,15 @@ document.addEventListener('pointerdown', (e) => {
         btn.appendChild(ripple);
         setTimeout(() => ripple.remove(), 360);
     } catch {}
-    try { navigator.vibrate && navigator.vibrate(10); } catch {}
+    if (feedbackEnabled('haptics')) { try { navigator.vibrate && navigator.vibrate(10); } catch {} }
+    if (feedbackEnabled('sound')) {
     try {
         const pop = btn._tapPop || (btn._tapPop = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA='));
         pop.currentTime = 0;
         pop.volume = 0.04;
         pop.play().catch(() => {});
     } catch {}
+    }
 }, { passive: true });
 
 // --- Custom Buy — buy property from another player at custom price ---
@@ -5028,6 +5126,46 @@ function normalizeLedger(savedList, fallback) {
         return { v: String(e ?? ''), note: '' };
     });
 }
+// Split-brain merge: a second device wrote a different gameId after ours
+// started (offline overlap, fresh login mid-game). Union both ledgers by
+// value+note (newest first, capped) and concatenate histories/rolls, so
+// neither side's entries vanish — totals re-derive from the merged lists.
+// Qty/holdings stay local (positional state, not ledger state).
+function mergeRemoteLedger(remote) {
+    try {
+        const key = (e) => `${txAmount(e)}|${txNote(e)}`;
+        for (const side of ['cash', 'loan']) {
+            const mine = normalizeLedger(data.transactions?.[side], []);
+            const theirs = normalizeLedger(remote?.transactions?.[side], []);
+            const seen = new Set(mine.map(key));
+            for (const e of theirs) {
+                if (!seen.has(key(e))) { mine.push(e); seen.add(key(e)); }
+            }
+            data.transactions[side] = mine.slice(0, 200);
+        }
+        if (Array.isArray(remote.history)) {
+            const have = new Set((myHistoryCache || []).map(p => p.t));
+            for (const p of remote.history) {
+                if (p && Number.isFinite(p.t) && !have.has(p.t)) myHistoryCache.push({ t: p.t, v: Number(p.v) || 0 });
+            }
+            myHistoryCache = capHistoryPoints(normalizeHistoryPoints(myHistoryCache));
+        }
+        if (Array.isArray(remote.rollLog)) {
+            const haveIds = new Set(rollLog.map(r => r.id));
+            for (const r of remote.rollLog) {
+                if (r && r.id != null && !haveIds.has(r.id)) { rollLog.push(r); haveIds.add(r.id); }
+            }
+            rollLog = rollLog.slice(-500);
+            let top = rollSeq;
+            for (const r of rollLog) { const id = Number(r && r.id) || 0; if (id > top) top = id; }
+            rollSeq = top;
+        }
+        updateTransactionLists({ cash: data.transactions.cash, loan: data.transactions.loan });
+        updateTotals();
+        calculateNet();
+        try { saveQuantitiesToLocalStorage(); } catch {}
+    } catch {}
+}
 function normalizeSavedState(savedData) {
     const baseState = getBaseState();
     const saved = savedData && typeof savedData === 'object' ? savedData : {};
@@ -5679,6 +5817,29 @@ document.getElementById('winResetBtn')?.addEventListener('click', async () => {
     hideWinModal();
     winCelebrated = false;
     try { document.getElementById('resetButton')?.click(); } catch {}
+});
+// Rematch: same room, fresh game, one tap. Host resets the room board;
+// guests reset only their own farm — mirroring the normal reset paths.
+// The room doc (and its rules) survives, so no re-setup needed.
+// Share: copies a compact final-standings line for pasting anywhere.
+document.getElementById('winRematchBtn')?.addEventListener('click', async () => {
+    hideWinModal();
+    winCelebrated = false;
+    try {
+        if (currentRoomCode && isHost) await resetRoomForHost();
+        else await performReset({ keepRoom: !!currentRoomCode });
+        undoToast(currentRoomCode ? `Rematch in room ${currentRoomCode} — good luck!` : 'New game — good luck!');
+    } catch (e) { console.error('Rematch failed', e); }
+});
+document.getElementById('winShareBtn')?.addEventListener('click', async () => {
+    try {
+        const board = [...(latestLeaderboardData || [])].sort((a, b) => (Number(b.networth) || 0) - (Number(a.networth) || 0));
+        const lines = board.slice(0, 8).map((p, i) => `${i + 1}. ${p.username || '?'} $${Math.round(Number(p.networth) || 0).toLocaleString()}`);
+        const text = `Farming Game${currentRoomCode ? ` (room ${currentRoomCode})` : ''} — final:\n${lines.join('\n')}`;
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+        else throw new Error('no clipboard');
+        undoToast('Results copied — paste them anywhere');
+    } catch { undoToast('Copy failed — screenshot the board instead'); }
 });
 function hideOpexGate() {
     document.getElementById('opexModal')?.classList.add('hidden');
@@ -6563,8 +6724,9 @@ window.addEventListener('DOMContentLoaded', (event) => {
     wireManualInterestCell();
     // Build stamp: game version + script URL token so "which version am I
     // running" is always answerable on-device (stale-cache diagnosis).
-    // Bump GAME_VERSION with each player-facing release.
-    const GAME_VERSION = '2.5';
+    // Bump GAME_VERSION with each player-facing release. Must match
+    // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
+    const GAME_VERSION = '2.6';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';

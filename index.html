@@ -23,6 +23,16 @@
     <!-- Prod backend default (PostgREST on the VPS, via Caddy TLS).
          Override per device for local dev: localStorage.fgBackendUrl = 'http://localhost:3002' -->
     <script>window.FG_BACKEND_URL = 'https://farm.ferrumeng.com';</script>
+    <script>
+    // Offline shell: the service worker caches the app + CDN libs on first
+    // load so the game opens with no network (backend sync retries when
+    // it returns). Versioned cache turns over with GAME_VERSION.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+    </script>
 
   </head>
   
@@ -45,12 +55,15 @@
           <button id="extraRulesButton" type="button" class="rounded-full bg-green-800 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-green-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800" title="How each rule and number works in this room">
             Extra Rules
           </button>
-          <button id="viewModeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between tabbed mobile view and full desktop view">
-            📱 Mobile
+          <button id="menuBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Display, sound & game options" aria-haspopup="true" aria-expanded="false">
+            ☰ Menu
           </button>
-          <button id="themeBtn" type="button" class="rounded-full bg-gray-700 px-2.5 py-1 text-m font-semibold text-white shadow-sm hover:bg-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600" title="Swap between light and night mode">
-            🌙 Dark
-          </button>
+        </div>
+        <div id="menuDropdown" class="hidden mx-auto mt-1 w-56 rounded-lg border border-gray-300 bg-white shadow-lg overflow-hidden text-left" role="menu">
+          <button id="viewModeBtn" type="button" role="menuitem" class="block w-full text-left px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100" title="Swap between tabbed mobile view and full desktop view">📱 Mobile tabs</button>
+          <button id="themeBtn" type="button" role="menuitem" class="block w-full text-left px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100" title="Swap between light and night mode">🌙 Dark mode</button>
+          <button id="soundBtn" type="button" role="menuitem" class="block w-full text-left px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100" title="Tap sounds on/off">🔊 Sound: on</button>
+          <button id="hapticsBtn" type="button" role="menuitem" class="block w-full text-left px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100" title="Vibration on/off (phones)">📳 Haptics: on</button>
         </div>
 
           <div class="hidden relative z-10" id="resetModal" aria-labelledby="modal-title" role="dialog" aria-modal="true">
@@ -241,10 +254,12 @@
       <div class="text-5xl" aria-hidden="true">🏆</div>
       <h3 id="win-title" class="text-2xl font-bold text-gray-900 mt-2">You hit $1,000,000!</h3>
       <p id="winDetail" class="text-sm text-gray-700 mt-2"></p>
-      <p class="text-xs text-gray-500 mt-1">First to $1M net worth after operating expenses wins. Keep playing or reset for a fresh game.</p>
+      <p class="text-xs text-gray-500 mt-1">First to $1M net worth after operating expenses wins. Keep playing, rematch the room, or reset for a fresh game.</p>
     </div>
     <div class="mt-5 grid gap-2">
       <button id="winKeepPlayingBtn" type="button" class="inline-flex w-full justify-center rounded-md bg-green-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-700">Keep playing</button>
+      <button id="winRematchBtn" type="button" class="inline-flex w-full justify-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Rematch — same room, fresh game</button>
+      <button id="winShareBtn" type="button" class="inline-flex w-full justify-center rounded-md bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-300">Copy final standings</button>
       <button id="winResetBtn" type="button" class="inline-flex w-full justify-center rounded-md bg-red-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Reset game</button>
     </div>
   </div>
