@@ -6860,14 +6860,12 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // sync with the DOM (double change events) and appear to uncheck itself.
     document.getElementById('dblHayBtn')?.addEventListener('change', (e) => setHayDoubled(!!e.target.checked));
     document.getElementById('dblCornBtn')?.addEventListener('change', (e) => setCornDoubled(!!e.target.checked));
-    document.getElementById('uncleBurtBtn')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        try {
-            const { feasible } = (typeof burtHayBounds === 'function') ? burtHayBounds() : { feasible: false };
-            if (!feasible) { undoToast('Uncle Burt: not affordable right now'); return; }
-        } catch { return; }
-        buyUncleBurtHay();
-    }, true);
+    // Uncle Burt is a modal-level discount toggle, not a separate purchase:
+    // ticking it reprices the modal to Burt's deal and the normal slider +
+    // Confirm flow finances it. Unticking restores the modal quote.
+    document.getElementById('uncleBurtBox')?.addEventListener('change', (e) => {
+        try { refreshBurtDeal(); } catch {}
+    });
     syncDoubleToggles();
 
     function updateAssetDisplay(td, state) {
@@ -6944,18 +6942,21 @@ function uncleBurtPrice() {
     return 7500;
 }
 function syncBurtInModal() {
-    const b = document.getElementById('uncleBurtBtn');
-    if (!b) return;
+    const box = document.getElementById('uncleBurtBox');
+    if (!box) return;
     const price = uncleBurtPrice();
-    const { down, loan, feasible } = (typeof burtHayBounds === 'function') ? burtHayBounds() : { down: 0, loan: 0, feasible: false };
-    b.disabled = !feasible;
-    b.classList.toggle('opacity-50', !feasible);
-    b.classList.toggle('cursor-not-allowed', !feasible);
-    const label = b.querySelector('[data-burt-label]');
+    const { feasible } = (typeof burtHayBounds === 'function') ? burtHayBounds() : { down: 0, loan: 0, feasible: false };
+    const label = document.querySelector('[data-burt-label]');
     if (label) label.textContent = `Uncle Burt — hay $${price.toLocaleString()}`;
-    b.title = feasible
-        ? `Event card: Uncle Burt sells 1 hay for half the hay value ($${price.toLocaleString()}: $${down.toLocaleString()} down + $${loan.toLocaleString()} loan)`
+    const wrap = document.getElementById('burtRowWrap');
+    if (wrap) wrap.title = feasible
+        ? `Event card: Uncle Burt sells 1 hay for half the hay value ($${price.toLocaleString()}) — tick to take his deal with the slider above`
         : `Event card: Uncle Burt sells 1 hay for half the hay value ($${price.toLocaleString()}) — not affordable right now`;
+    if (!feasible && box.checked) {
+        box.checked = false;
+        try { refreshBurtDeal(); } catch {}
+    }
+    box.disabled = !feasible;
 }
 function burtHayBounds() {
     updateTotals();
@@ -6969,7 +6970,39 @@ function burtHayBounds() {
     const cash = getCurrentCashTotal();
     return { down, loan, feasible: loanOk && cash >= down, price };
 }
+function burtDealOn() {
+    try { return !!document.getElementById('uncleBurtBox')?.checked; } catch { return false; }
+}
+// Swap the modal between the live market quote and Burt's half-price deal.
+// The slider, Confirm gating, ledger memos, and undo all run the normal
+// flow — only the total (and its memo) changes. Called on checkbox flip,
+// modal open, and any repaint that recomputes modal costs.
+function refreshBurtDeal() {
+    const box = document.getElementById('uncleBurtBox');
+    if (!box) return;
+    // Burt only exists for hay; a stale tick from a previous hay modal
+    // must not discount grain/fruit/cows.
+    if (typeof currentAsset !== 'undefined' && currentAsset !== 'hay') box.checked = false;
+    if (box.checked) {
+        // Single-unit deal: bulk tiers don't apply to Burt's hay.
+        try {
+            purchaseMult = 1;
+            const sel = document.getElementById('purchaseMult');
+            if (sel) sel.value = '1';
+        } catch {}
+        currentBaseCost = uncleBurtPrice();
+        document.getElementById('assetInfo').textContent = `Uncle Burt's deal: 1 hay at half price, $${currentBaseCost.toLocaleString()} — financed with the slider like a normal buy.`;
+        document.getElementById('totalCost').textContent = currentBaseCost.toLocaleString();
+        currentTotalCost = currentBaseCost;
+        refreshDownPaymentSlider();
+    } else if (typeof updateModalCosts === 'function') {
+        updateModalCosts();
+    }
+}
 function buyUncleBurtHay() {
+    // Legacy one-tap path: kept for compatibility, but the modal checkbox
+    // is the live path now (it reprices through refreshBurtDeal and the
+    // normal Confirm flow). Direct calls still work standalone.
     updateTotals();
     const { down, loan, feasible, price } = burtHayBounds();
     if (!feasible) {
@@ -7108,6 +7141,9 @@ function buyUncleBurtHay() {
         currentBaseCost = cost; // Base cost
         currentCost = cost;
         currentTotalCost = totalCost;
+        // Fresh modal, fresh Burt state: never inherit a tick from the
+        // last hay buy (it would silently discount the next one).
+        try { document.getElementById('uncleBurtBox').checked = false; } catch {}
 
         // Find the qty span for this asset
         const qtySpan = document.querySelector(`.qty-${asset}`);
@@ -7211,9 +7247,13 @@ function buyUncleBurtHay() {
     });
 
     // Bulk quantity select: reprice at the chosen mult, stepping down while
-    // the debt room can't cover it.
+    // the debt room can't cover it. Burt's deal is single-unit only —
+    // bulk + Burt can't combine, so ticking Burt resets mult to 1x.
     document.getElementById('purchaseMult').addEventListener('change', function() {
         purchaseMult = Math.max(1, parseInt(this.value, 10) || 1);
+        if (purchaseMult > 1 && burtDealOn()) {
+            try { document.getElementById('uncleBurtBox').checked = false; } catch {}
+        }
         stepBulkToFeasible();
     });
 
@@ -7221,6 +7261,17 @@ function buyUncleBurtHay() {
         if (currentAsset === 'cows') {
             updateRidgeCost(purchaseMult);
         } else {
+            // Burt's deal replaces the market quote: 1 hay at half price.
+            // currentBaseCost/currentTotalCost become the deal price so the
+            // slider, Confirm gating, and ledger all run the normal flow.
+            if (currentAsset === 'hay' && burtDealOn()) {
+                currentBaseCost = uncleBurtPrice();
+                currentTotalCost = currentBaseCost;
+                document.getElementById('assetInfo').textContent = `Uncle Burt's deal: 1 hay at half price, $${currentBaseCost.toLocaleString()} — financed with the slider like a normal buy.`;
+                document.getElementById('totalCost').textContent = currentTotalCost.toLocaleString();
+                refreshDownPaymentSlider();
+                return;
+            }
             currentTotalCost = currentBaseCost * purchaseMult;
             document.getElementById('assetInfo').textContent = `Buying ${purchaseMult} ${currentAsset} at $${currentBaseCost.toLocaleString()} each.` + marketNote(currentAsset);
             document.getElementById('totalCost').textContent = currentTotalCost.toLocaleString();
@@ -7307,16 +7358,17 @@ function buyUncleBurtHay() {
         // All checks passed — now move the money and apply the purchase.
         // The down payment leaves cash (verified above); the remainder
         // lands on the loan. Net effect matches the Cash/Loan After preview.
+        const burt = currentAsset === 'hay' && burtDealOn();
         const buyCashBefore = ledgerLen('cash');
         const buyLoanBefore = ledgerLen('loan');
         // Add cash transaction (negative for payment).
-        addCashTransactionValue(-downPayment, `Buy ${qtyIncrease} ${currentAsset}`);
+        addCashTransactionValue(-downPayment, burt ? `Uncle Burt — hay $${currentTotalCost.toLocaleString()} down` : `Buy ${qtyIncrease} ${currentAsset}`);
         // Add loan transaction (positive for loan)
-        addLoanTransactionValue(loanAmount, `Buy ${qtyIncrease} ${currentAsset} loan`);
+        if (loanAmount > 0) addLoanTransactionValue(loanAmount, burt ? `Uncle Burt — hay $${currentTotalCost.toLocaleString()} loan` : `Buy ${qtyIncrease} ${currentAsset} loan`);
         // One undoable action: every ledger leg plus the qty/ridge gains, so
         // undo can never refund the money while keeping the asset.
         pushUndoAction({
-            label: `Buy ${qtyIncrease} ${currentAsset}${ridgeMsg} $${currentTotalCost.toLocaleString()}`,
+            label: burt ? `Uncle Burt: bought 1 hay for $${currentTotalCost.toLocaleString()} ($${downPayment.toLocaleString()} down + $${loanAmount.toLocaleString()} loan)` : `Buy ${qtyIncrease} ${currentAsset}${ridgeMsg} $${currentTotalCost.toLocaleString()}`,
             cash: ledgerLen('cash') - buyCashBefore,
             loan: ledgerLen('loan') - buyLoanBefore,
             qty: { targetClass: `qty-${currentAsset}`, delta: qtyIncrease },
@@ -7345,6 +7397,7 @@ function buyUncleBurtHay() {
 
     cancelBuy.addEventListener('click', function() {
         buyModal.classList.add('hidden');
+        try { document.getElementById('uncleBurtBox').checked = false; } catch {}
     });
 
     const ranchRidgeButton = document.getElementById('ranchRidgeButton');
