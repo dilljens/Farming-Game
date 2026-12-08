@@ -2186,9 +2186,11 @@ function myPlayerName() {
             pointHoverRadius: 6
             };
         });
-        // Face lanes 1-6: solid bands behind the dots so each roll's
+        // Face lanes 1-6: solid guides behind the dots so each roll's
         // value reads instantly. Alternating paper tints, full-width,
-        // no legend entry, no tooltip — dots draw on top.
+        // no legend entry, no tooltip — dots draw on top. The lane
+        // borders ARE the readout: each lane's center line sits exactly
+        // on its integer, so a dot on the line is unambiguously that face.
         try {
             const xs = sets.flatMap(s => s.data.map(d => d.x));
             if (xs.length) {
@@ -2199,6 +2201,8 @@ function myPlayerName() {
                     const even = face % 2 === 0;
                     sets.unshift({
                         label: `— ${face}`,
+                        // Lane quad + explicit center line: the polygon fill
+                        // shades the band, the line marks the exact integer.
                         data: [{ x: lo - pad, y: face - 0.5 }, { x: hi + pad, y: face - 0.5 }, { x: hi + pad, y: face + 0.5 }, { x: lo - pad, y: face + 0.5 }],
                         backgroundColor: even
                             ? (dark ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)')
@@ -2211,21 +2215,21 @@ function myPlayerName() {
                         tension: 0,
                         fill: false
                     });
-                }
-                // Crisp divider at each integer boundary.
-                for (let b = 1; b <= 5; b++) {
                     sets.unshift({
-                        label: `— line ${b}`,
-                        data: [{ x: lo - pad, y: b + 0.5 }, { x: hi + pad, y: b + 0.5 }],
+                        label: `— line ${face}`,
+                        data: [{ x: lo - pad, y: face }, { x: hi + pad, y: face }],
                         backgroundColor: 'transparent',
-                        borderColor: dark ? 'rgba(214,194,152,0.75)' : 'rgba(62,42,18,0.55)',
-                        borderWidth: 1,
+                        borderColor: dark ? 'rgba(214,194,152,0.85)' : 'rgba(62,42,18,0.65)',
+                        borderWidth: 1.5,
                         pointRadius: 0,
                         pointHoverRadius: 0,
                         showLine: true,
                         tension: 0
                     });
                 }
+                // Edge lines frame the plot; the per-face center lines
+                // above are the readout, so half-integer dividers would
+                // only add clutter between dots and their lines.
             }
         } catch {}
         if (!rollChart) {
