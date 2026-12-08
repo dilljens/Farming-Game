@@ -1612,10 +1612,26 @@ let latestLeaderboardData = [];
 // lightness so neighbours stay distinct in both light and dark mode.
 const PLAYER_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#0ea5e9', '#f43f5e', '#84cc16', '#f97316', '#06b6d4', '#eab308', '#7c3aed', '#db2777', '#059669', '#ea580c'];
 function playerColor(name) {
+    // Roster-order assignment (not a name hash): the caller passes the
+    // player list and this name's index in it, so N players always get N
+    // distinct colors. Falls back to the old name hash when no roster is
+    // given (stable across clients for ad-hoc uses).
+    const roster = playerColor._roster;
+    if (Array.isArray(roster)) {
+        const i = roster.indexOf(String(name || '?'));
+        if (i >= 0) return PLAYER_PALETTE[i % PLAYER_PALETTE.length];
+    }
     const s = String(name || '?');
     let h = 0;
     for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     return PLAYER_PALETTE[h % PLAYER_PALETTE.length];
+}
+// Pin a roster so playerColor assigns distinct colours by position.
+// Players keep their colour as long as the roster ORDER is stable —
+// luckEntries preserves board order and buildChartDatasets sorts by
+// username, so each chart is internally consistent.
+function pinPaletteRoster(usernames) {
+    playerColor._roster = Array.isArray(usernames) ? usernames.map(u => String(u)) : null;
 }
 // Keep the old name working: order-based index still maps into the palette.
 function paletteColor(index, total) {
@@ -1637,6 +1653,7 @@ function buildChartDatasets(data) {
     return ordered.map((group, i) => {
         // Infinity buffer: true elapsed wall time, no gap compression.
         const elapsedHistory = buildElapsedHistory(group.history, start, Infinity);
+        pinPaletteRoster(ordered.map(g => g.username));
         const color = playerColor(group.username);
         // Label by the player's year (matches the board's Year column).
         const src = (latestLeaderboardData || []).find((p) => (p.username || '') === group.username
@@ -2064,6 +2081,9 @@ function refreshRollCharts() {
     const src = currentChartSource();
     const ink = chartInk();
     const players = luckEntries();
+    // Pin the roster BEFORE any color is assigned: position in this list
+    // is the color, so N players always get N distinct entries.
+    try { pinPaletteRoster(players.map(p => p.username)); } catch {}
     // Rolls over time: one dot per roll, y = face value.
     // Per-player luck: who is actually rolling hot? In the live game the roster
     // carries each player's own log (synced in their board doc); past archived
