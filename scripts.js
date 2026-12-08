@@ -2211,6 +2211,14 @@ function myPlayerName() {
             }
         } catch {}
         if (!rollChart) {
+            // X starts at the first dot: no dead gap between the y-axis
+            // and the rolls (Chart.js pads linear axes by default).
+            const firstX = (() => {
+                try {
+                    const xs = sets.flatMap(s => s.data.map(d => d.x));
+                    return xs.length ? Math.min(...xs) : undefined;
+                } catch { return undefined; }
+            })();
             rollChart = new Chart(canvas1.getContext('2d'), {
                 type: 'scatter',
                 data: { datasets: sets.length ? sets : [{ label: 'no rolls yet', data: [] }] },
@@ -2245,13 +2253,19 @@ function myPlayerName() {
                         }
                     },
                     scales: {
-                        x: { type: 'linear', ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { display: false } },
+                        x: { type: 'linear', min: firstX, ticks: { color: ink.text, maxTicksLimit: 5, callback: (v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, grid: { display: false } },
                         y: { min: 0.5, max: 6.5, ticks: { color: ink.text, stepSize: 1, autoSkip: false, callback: (v) => { const f = Math.round(Number(v)); return (f >= 1 && f <= 6) ? String(f) : ''; } }, grid: { display: false } }
                     }
                 }
             });
         } else {
             rollChart.data.datasets = sets.length ? sets : [{ label: 'no rolls yet', data: [] }];
+            // Keep x pinned to the first dot on refresh too (player
+            // filter changes and new rolls move it; zoom/pan untouched).
+            try {
+                const xs = sets.flatMap(s => s.data.map(d => d.x));
+                if (xs.length && rollChart.options.scales?.x) rollChart.options.scales.x.min = Math.min(...xs);
+            } catch {}
             rollChart.options.scales.x.ticks.color = ink.text;
             rollChart.options.scales.y.ticks.color = ink.text;
             if (rollChart.options.plugins?.legend) rollChart.options.plugins.legend.display = sets.length > 1;
