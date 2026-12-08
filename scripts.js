@@ -2190,7 +2190,9 @@ function myPlayerName() {
         // each integer, full-width, no legend entry, no tooltip — dots
         // draw on top. Lane quads and half-integer dividers were tried
         // and removed: they doubled every line and added clutter between
-        // dots and their numbers.
+        // dots and their numbers. drawnOnChart keeps each line at z-order
+        // 0 (below dots and grid) so anti-aliasing never stacks it into
+        // a thicker-looking stroke where it crosses Chart.js's own lines.
         try {
             const xs = sets.flatMap(s => s.data.map(d => d.x));
             if (xs.length) {
@@ -2203,11 +2205,12 @@ function myPlayerName() {
                         data: [{ x: lo - pad, y: face }, { x: hi + pad, y: face }],
                         backgroundColor: 'transparent',
                         borderColor: dark ? 'rgba(214,194,152,0.85)' : 'rgba(62,42,18,0.65)',
-                        borderWidth: 1.5,
+                        borderWidth: 1,
                         pointRadius: 0,
                         pointHoverRadius: 0,
                         showLine: true,
-                        tension: 0
+                        tension: 0,
+                        order: 0
                     });
                 }
             }
