@@ -1297,6 +1297,17 @@ body[data-theme="dark"] .text-gray-600 { color: #cbd5e1; }
 body[data-theme="dark"] .text-gray-500 { color: #b6c2d2; }
 body[data-theme="dark"] .text-green-700 { color: #4ade80; }
 body[data-theme="dark"] .text-green-800 { color: #86efac; }
+/* Market line: Tailwind has no .bg-green-100 override, so the pale mint
+   badge washes out on the dark background — give it a deep green chip.
+   The surrounding grey label/values get the standard muted tones. */
+body[data-theme="dark"] #scenarioBadge {
+    background-color: #14532d;
+    color: #bbf7d0;
+    border: 1px solid #22c55e;
+}
+body[data-theme="dark"] #marketRules { color: #cbd5e1; }
+body[data-theme="dark"] #marketRules .text-gray-400 { color: #94a3b8; }
+body[data-theme="dark"] #activeRulesText { color: #e2e8f0; }
 body[data-theme="dark"] .text-red-600 { color: #f87171; }
 body[data-theme="dark"] .text-yellow-800 { color: #fde68a; }
 body[data-theme="dark"] .text-purple-800 { color: #c4b5fd; }

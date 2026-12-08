@@ -2108,10 +2108,23 @@ function fillLuckPlayerSelect(players) {
 function luckScore(counts) {
     const total = counts.reduce((a, b) => a + b, 0);
     if (!total) return 0;
-    // Weighted by face (1..6), centred so an honest die scores ~0 and a
-    // high-roller scores positive: (avg face − 3.5) / 2.5 → −1..+1.
+    // Z-score of the player's mean face vs a fair die: (avg − 3.5) / SE,
+    // where SE = (die SD 1.7078) / sqrt(n). +2 means luckier than ~98% of
+    // honest-die streaks this long; −2 the reverse. Magnitude already
+    // encodes sample size, so a 1-roll wonder can't outrank 52 real rolls.
     const avg = counts.reduce((a, c, i) => a + c * (i + 1), 0) / total;
-    return (avg - 3.5) / 2.5;
+    const DIE_SD = 1.707825127659933;
+    const se = DIE_SD / Math.sqrt(total);
+    if (!(se > 0)) return 0;
+    return (avg - 3.5) / se;
+}
+function luckLabel(score, n) {
+    if (!(n >= 5)) return 'too few rolls';
+    if (score >= 2) return '🔥 Hot';
+    if (score >= 1) return '😊 Lucky';
+    if (score <= -2) return '🧊 Cold';
+    if (score <= -1) return '😞 Unlucky';
+    return 'Even';
 }
 function myPlayerName() {
     try {
@@ -2293,11 +2306,13 @@ function myPlayerName() {
         try {
             // Single-player view with no rolls: say so instead of printing
             // a bare axis. Everyone-view with nobody rolled: same.
+            // The score is a z-score vs a fair die (avg face 3.5): show the
+            // plain-language read plus the 1-decimal number for comparison.
             const cap = document.getElementById('rollFreqCaption');
             if (cap) {
                 if (!luckSets.length) cap.textContent = 'No rolls logged yet.';
                 else if (luckSets.length === 1 && luckSets[0].n === 0) cap.textContent = `${luckSets[0].label} has no rolls logged yet — roll the dice or pick Everyone.`;
-                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${p.n} rolls, luck ${p.score >= 0 ? '+' : ''}${p.score.toFixed(2)}`).join('   ·   ') || 'No rolls logged yet.';
+                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs avg die)`).join('   ·   ') || 'No rolls logged yet.';
             }
         } catch {}
     }
@@ -6862,9 +6877,11 @@ window.addEventListener('DOMContentLoaded', (event) => {
     document.getElementById('dblCornBtn')?.addEventListener('change', (e) => setCornDoubled(!!e.target.checked));
     // Uncle Burt is a modal-level discount toggle, not a separate purchase:
     // ticking it reprices the modal to Burt's deal and the normal slider +
-    // Confirm flow finances it. Unticking restores the modal quote.
-    document.getElementById('uncleBurtBox')?.addEventListener('change', (e) => {
+    // Confirm flow (including its gating) finances it. Unticking restores
+    // the modal quote.
+    document.getElementById('uncleBurtBox')?.addEventListener('change', () => {
         try { refreshBurtDeal(); } catch {}
+        try { validateBuyConfirm(); } catch {}
     });
     syncDoubleToggles();
 
@@ -7077,8 +7094,12 @@ function buyUncleBurtHay() {
         // minimum — when min exceeds cash, borrowing is unavoidable and
         // the slider opens at min with the hint explaining why).
         const noBorrowCap = Math.max(bounds.cash, minVal);
-        const desired = Number.isFinite(lastDownPaymentAmount)
-            ? Math.min(lastDownPaymentAmount, noBorrowCap)
+        const remembered = Number.isFinite(lastDownPaymentAmount) ? lastDownPaymentAmount : NaN;
+        // Clamp the remembered slider position INTO the affordable range so
+        // a stale value from a pricier deal can't open above max (which
+        // would read as payable until the first drag re-gated Confirm).
+        const desired = Number.isFinite(remembered)
+            ? Math.min(Math.max(remembered, minVal), maxVal)
             : Math.min(noBorrowCap, maxVal);
         let chosen = Math.min(Math.max(desired, minVal), maxVal);
         chosen = Math.round(chosen / 100) * 100;
