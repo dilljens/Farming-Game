@@ -47,6 +47,7 @@ jobs:
               - 'pricing.js'
               - 'manifest.json'
               - 'icon-*.svg'
+              - 'sw.js'
               - 'vendor/**'
             backend:
               - 'backend/**'
@@ -87,7 +88,7 @@ jobs:
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
           rsync -avz -e "ssh -o StrictHostKeyChecking=accept-new" \
             index.html scripts.js styles.css backend.js game-time.js pricing.js \
-            manifest.json icon-192.svg icon-512.svg vendor \
+            manifest.json icon-192.svg icon-512.svg sw.js vendor \
             ubuntu@40.160.241.74:/opt/farming-game/
       - name: Verify live files match the deployed commit
         run: |
