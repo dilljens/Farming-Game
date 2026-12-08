@@ -2126,13 +2126,24 @@ function fillLuckPlayerSelect(players) {
     }
     sel.value = [...sel.options].some(o => o.value === keep) ? keep : 'all';
 }
-function luckScore(counts) {
+function luckScore(counts, ranks) {
+    // Rank path (preferred): mean of each roll's 0..1 deal-relative
+    // standing vs the 0.5 an average roll earns. Z-scored with the
+    // uniform(0,1) SE = (1/sqrt(12)) / sqrt(n) — same ±2 rule of thumb
+    // as the face path, but comparable across shuffles, rooms, and
+    // payout scales. A lucky 4 that paid top counts as lucky.
+    if (Array.isArray(ranks) && ranks.length) {
+        const rs = ranks.filter(Number.isFinite);
+        if (!rs.length) return 0;
+        const avg = rs.reduce((a, b) => a + b, 0) / rs.length;
+        const se = (1 / Math.sqrt(12)) / Math.sqrt(rs.length);
+        if (!(se > 0)) return 0;
+        return (avg - 0.5) / se;
+    }
     const total = counts.reduce((a, b) => a + b, 0);
     if (!total) return 0;
-    // Z-score of the player's mean face vs a fair die: (avg − 3.5) / SE,
-    // where SE = (die SD 1.7078) / sqrt(n). +2 means luckier than ~98% of
-    // honest-die streaks this long; −2 the reverse. Magnitude already
-    // encodes sample size, so a 1-roll wonder can't outrank 52 real rolls.
+    // Face fallback (fixed tables, pre-rank logs): z-score of the mean
+    // face vs a fair die: (avg − 3.5) / SE, SE = 1.7078/sqrt(n).
     const avg = counts.reduce((a, c, i) => a + c * (i + 1), 0) / total;
     const DIE_SD = 1.707825127659933;
     const se = DIE_SD / Math.sqrt(total);
@@ -2292,7 +2303,15 @@ function myPlayerName() {
         const shown = only === 'all' ? players : players.filter(p => p.username === only);
         const luckSets = shown.map((p) => {
             const counts = [1, 2, 3, 4, 5, 6].map(v => p.rolls.filter(r => Number(r.v) === v).length);
-            return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score: luckScore(counts), n: p.rolls.length };
+            const ranks = p.rolls.map(r => Number(r.rank)).filter(Number.isFinite);
+            // Rank path when every roll carries a deal standing; face
+            // fallback for fixed tables and pre-rank history.
+            const score = ranks.length === p.rolls.length && p.rolls.length
+                ? luckScore(counts, ranks)
+                : luckScore(counts);
+            // Caption names the basis so mixed rooms read honestly.
+            const basis = ranks.length === p.rolls.length && p.rolls.length ? 'deal' : 'faces';
+            return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score, n: p.rolls.length, basis };
         });
         luckSets.sort((a, b) => b.score - a.score);
         if (!rollFreqChart) {
@@ -2326,13 +2345,14 @@ function myPlayerName() {
         try {
             // Single-player view with no rolls: say so instead of printing
             // a bare axis. Everyone-view with nobody rolled: same.
-            // The score is a z-score vs a fair die (avg face 3.5): show the
-            // plain-language read plus the 1-decimal number for comparison.
+            // The score is a z-score: deal-relative when every roll has a
+            // rank (lucky = beat the deal), face-based for fixed tables
+            // and old history. Basis is named so mixed rooms read honestly.
             const cap = document.getElementById('rollFreqCaption');
             if (cap) {
                 if (!luckSets.length) cap.textContent = 'No rolls logged yet.';
                 else if (luckSets.length === 1 && luckSets[0].n === 0) cap.textContent = `${luckSets[0].label} has no rolls logged yet — roll the dice or pick Everyone.`;
-                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs avg die)`).join('   ·   ') || 'No rolls logged yet.';
+                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs ${p.basis === 'deal' ? 'avg deal' : 'avg die'})`).join('   ·   ') || 'No rolls logged yet.';
             }
         } catch {}
     }
@@ -3527,14 +3547,16 @@ function paintRollColumn() {
 // players roll physically then tap the payout directly. Same-face taps
 // re-record: one roll = one log entry, and undo removes exactly one entry
 // (see undoLastAction), so log length always matches dice taps 1:1.
-function setRollColumn(n) {
+// rankOverride lets the payout collector attach the deal-relative standing
+// computed from the tapped cell (same-tick, no re-read of the DOM).
+function setRollColumn(n, rankOverride) {
     const table = document.querySelector('.roll-table');
     if (!table) return;
     n = parseInt(n, 10);
     if (!(n >= 1 && n <= 6)) return;
     table.dataset.lastRoll = String(n);
     // Marking a face is how real-dice tables record their roll.
-    if (typeof recordRoll === 'function') { try { recordRoll(n); } catch {} }
+    if (typeof recordRoll === 'function') { try { recordRoll(n, rankOverride); } catch {} }
     paintRollColumn();
     try { revealRollColumn(n); } catch {}
 }
@@ -3566,9 +3588,10 @@ function pushDiceHistory(text) {
 // a roll's payout pops exactly that roll's dot. Unmatched dots (rolled but
 // never collected, or collected before this build) are left alone.
 let rollSeq = 0;
-let rollLog = []; // [{t, v, id}]
-let lastRollId = null;
-function recordRoll(v) {
+let rollLog = []; // [{t, v, id, rank?}] — rank is 0..1 relative standing
+let lastRollId = null;                 // within the dealt table (null in fixed mode)
+let recordRollPendingRank = null; // set by the payout collector same-tick
+function recordRoll(v, rankOverride) {
     const n = Math.floor(Number(v));
     if (!(n >= 1 && n <= 6)) return;
     rollSeq += 1;
@@ -3579,7 +3602,11 @@ function recordRoll(v) {
     let now = Date.now();
     const last = rollLog[rollLog.length - 1];
     if (last && now <= last.t) now = last.t + 1;
-    rollLog.push({ t: now, v: n, id: rollSeq });
+    const entry = { t: now, v: n, id: rollSeq };
+    const rk = Number(recordRollPendingRank ?? rankOverride);
+    recordRollPendingRank = null;
+    if (Number.isFinite(rk)) entry.rank = Math.min(1, Math.max(0, rk));
+    rollLog.push(entry);
     if (rollLog.length > 500) rollLog = rollLog.slice(-500);
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
@@ -3604,7 +3631,23 @@ function rollDice() {
             clearInterval(iv);
             setDiceDisplay(`🎲 ${roll}`);
             pushDiceHistory(String(roll));
-            try { setRollColumn(roll); } catch {}
+            try {
+                // Rank the roll within the CURRENT deal before
+                // setRollColumn logs it: best face => 1, worst => 0.
+                // Deal-relative, so it stays comparable across shuffles.
+                let dealRank = null;
+                try {
+                    const table = document.querySelector('.roll-table');
+                    const cells = table ? [...table.querySelectorAll('tr')].map(r => r.cells[roll]) : [];
+                    const vals = cells.map(c => parseFloat(String(c?.querySelector('button.roll-cell-button')?.dataset.amount || '').replace(/,/g, ''))).filter(Number.isFinite);
+                    const uniq = [...new Set(vals)].sort((a, b) => a - b);
+                    const myVal = vals[0];
+                    if (uniq.length > 1 && Number.isFinite(myVal)) dealRank = uniq.indexOf(myVal) / (uniq.length - 1);
+                    else if (uniq.length === 1) dealRank = 0.5;
+                } catch { dealRank = null; }
+                recordRollPendingRank = dealRank;
+                setRollColumn(roll);
+            } catch {}
             try { navigator.vibrate && navigator.vibrate(10); } catch {}
             diceRolling = false;
             if (btn) btn.disabled = false;
@@ -6593,6 +6636,29 @@ window.addEventListener('DOMContentLoaded', (event) => {
                 const tapRow = btn.closest('tr');
                 const tapAsset = (tapRow?.cells[0]?.textContent || '').split(' ')[0] || 'Crop';
                 const tapRoll = btn.closest('td')?.cellIndex || '?';
+                // The payout's RELATIVE standing in this deal: best face =>
+                // 1.0, worst => 0.0. Shuffled tables pay the same six
+                // numbers in a new order each deal, so only the relative
+                // position is comparable across deals and rooms. Fixed
+                // tables (ascending base) make this identical to face/6.
+                let dealRank = null;
+                try {
+                    const rowBtns = tapRow ? [...tapRow.querySelectorAll('button.roll-cell-button')] : [];
+                    const vals = rowBtns.map(b => parseFloat(String(b.dataset.amount || '').replace(/,/g, ''))).filter(Number.isFinite);
+                    const uniq = [...new Set(vals)].sort((a, b) => a - b);
+                    if (uniq.length > 1 && Number.isFinite(value)) dealRank = uniq.indexOf(value) / (uniq.length - 1);
+                    else if (uniq.length === 1) dealRank = 0.5;
+                } catch { dealRank = null; }
+                const rollEntryId = (() => {
+                    try {
+                        // Tag the log entry with its id so Undo pops this dot.
+                        const id = (typeof rollSeq === 'number' ? rollSeq + 1 : Date.now());
+                        // Attach the deal-relative rank computed above so the
+                        // roll's log entry carries the same-tick measurement.
+                        try { recordRollPendingRank = dealRank; } catch {}
+                        return id;
+                    } catch { return null; }
+                })();
                 addCashTransactionValue(value, `${tapAsset} roll ${tapRoll}`);
                 pushUndoAction({
                     label: `Roll payout $${value.toLocaleString()}`,
