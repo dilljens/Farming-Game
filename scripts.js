@@ -2186,11 +2186,11 @@ function myPlayerName() {
             pointHoverRadius: 6
             };
         });
-        // Face lanes 1-6: solid guides behind the dots so each roll's
-        // value reads instantly. Alternating paper tints, full-width,
-        // no legend entry, no tooltip — dots draw on top. The lane
-        // borders ARE the readout: each lane's center line sits exactly
-        // on its integer, so a dot on the line is unambiguously that face.
+        // One line per face number: a single crisp rule exactly through
+        // each integer, full-width, no legend entry, no tooltip — dots
+        // draw on top. Lane quads and half-integer dividers were tried
+        // and removed: they doubled every line and added clutter between
+        // dots and their numbers.
         try {
             const xs = sets.flatMap(s => s.data.map(d => d.x));
             if (xs.length) {
@@ -2198,25 +2198,8 @@ function myPlayerName() {
                 const pad = Math.max(60000, (hi - lo) * 0.05);
                 const dark = !!document.body?.dataset?.theme && document.body.dataset.theme === 'dark';
                 for (let face = 1; face <= 6; face++) {
-                    const even = face % 2 === 0;
                     sets.unshift({
                         label: `— ${face}`,
-                        // Lane quad + explicit center line: the polygon fill
-                        // shades the band, the line marks the exact integer.
-                        data: [{ x: lo - pad, y: face - 0.5 }, { x: hi + pad, y: face - 0.5 }, { x: hi + pad, y: face + 0.5 }, { x: lo - pad, y: face + 0.5 }],
-                        backgroundColor: even
-                            ? (dark ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)')
-                            : 'rgba(0,0,0,0)',
-                        borderColor: dark ? 'rgba(214,194,152,0.5)' : 'rgba(62,42,18,0.4)',
-                        borderWidth: 1,
-                        pointRadius: 0,
-                        pointHoverRadius: 0,
-                        showLine: true,
-                        tension: 0,
-                        fill: false
-                    });
-                    sets.unshift({
-                        label: `— line ${face}`,
                         data: [{ x: lo - pad, y: face }, { x: hi + pad, y: face }],
                         backgroundColor: 'transparent',
                         borderColor: dark ? 'rgba(214,194,152,0.85)' : 'rgba(62,42,18,0.65)',
@@ -2227,9 +2210,6 @@ function myPlayerName() {
                         tension: 0
                     });
                 }
-                // Edge lines frame the plot; the per-face center lines
-                // above are the readout, so half-integer dividers would
-                // only add clutter between dots and their lines.
             }
         } catch {}
         if (!rollChart) {
