@@ -2133,30 +2133,28 @@ function myPlayerName() {
         return n && n !== 'Enter name' ? n : 'You';
     } catch { return 'You'; }
 }
-// Rolls over time: one dot per roll, y = face value — one dataset per
-// player, colored by the shared palette so names match across charts.
-// Same-face repeats share a timestamp, so dots stack vertically; jitter
-// them apart so a hot streak reads as a cluster, not one dot.
+// Dots sit exactly on their face's line (y = face value). Same-timestamp
+// repeats walk rightward in 45s steps so they read as a cluster, not
+// one dot — the y never moves, so every dot stays on its line.
     const canvas1 = document.getElementById('rollChart');
     if (canvas1 && typeof Chart !== 'undefined') {
         fillLuckPlayerSelect(players);
         const only = luckFilterName();
         const shown = only === 'all' ? players : players.filter(p => p.username === only);
         const sets = shown.filter(p => p.rolls.length > 0).map((p) => {
-            // Jitter key -> true face, so tooltips name the real roll even
-            // though the dot is nudged for visibility.
+            // Jitter key -> true face, so tooltips name the real roll.
             const dots = p.rolls.map((r, i) => {
-                // Spread simultaneous rolls so repeats don't fold onto one
-                // pixel: alternate faces get a small y nudge, same-face
-                // repeats walk rightward in time order. The key counts
-                // how many identical faces came before, so repeats that
-                // share a timestamp still get distinct keys.
+                // Same-timestamp repeats walk rightward in time order so
+                // they don't fold onto one pixel. The key counts how many
+                // identical faces came before, so repeats that share a
+                // timestamp still get distinct keys. Y stays exactly on
+                // the face line — a 6 reads on the 6 line, always.
                 const sibs = p.rolls.filter(q => q.v === r.v && q.t === r.t);
                 const nth = Math.max(0, sibs.indexOf(r));
                 luckTrueFace.set(p.username + '|' + r.t + '|' + r.v + '|' + nth, Number(r.v));
                 return {
                     x: Number(r.t) + nth * 45000,
-                    y: Number(r.v) + (Number(r.v) % 2 === 0 ? 0.12 : -0.12),
+                    y: Number(r.v),
                     _rk: p.username + '|' + r.t + '|' + r.v + '|' + nth
                 };
             });
