@@ -1607,9 +1607,10 @@ let latestLeaderboardData = [];
 
 // One stable palette for the whole game: name -> color, so a player reads the
 // same colour on the net-worth line, the rolls-over-time dots, and the luck
-// bins. Same roster => same colors on every client (hashing names alone
-// clustered greens, so index into a fixed categorical set instead).
-const PLAYER_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#0ea5e9', '#f43f5e', '#84cc16', '#f97316', '#06b6d4', '#eab308'];
+// bins. Same roster => same colors on every client. 16 entries: 10+ player
+// rooms never repeat a color. Hues step the wheel with alternating
+// lightness so neighbours stay distinct in both light and dark mode.
+const PLAYER_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#0ea5e9', '#f43f5e', '#84cc16', '#f97316', '#06b6d4', '#eab308', '#7c3aed', '#db2777', '#059669', '#ea580c'];
 function playerColor(name) {
     const s = String(name || '?');
     let h = 0;
