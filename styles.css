@@ -117,10 +117,32 @@ input[type="number"] {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
     margin-bottom: 6px;
 }
 .entry-head strong {
     font-size: 15px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+/* Undo/Edit cluster stays on one line with the Cash/Loan label, even on
+   a 360px phone: smaller buttons, tighter gap, no wrapping. */
+.entry-head .entry-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 1;
+    min-width: 0;
+}
+@media screen and (max-width: 600px) {
+    .entry-head strong {
+        font-size: 13px;
+    }
+    .entry-head .undo-btn {
+        font-size: 11px;
+        padding: 4px 8px;
+        min-height: 28px;
+    }
 }
 .undo-btn {
     font-size: 12px;
@@ -731,8 +753,10 @@ input, .editable {
         font-size: 64px;
     }
 
-    .roll-table th {
-        background-color: #f2f2f2;
+    .roll-table thead th,
+    .roll-table tr:first-child th {
+        background-color: #7c5a2e;
+        color: #fdf6e7;
     }
 
     .input-cell input, .entry-cell input {
