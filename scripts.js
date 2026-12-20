@@ -1624,6 +1624,13 @@ function updateLeaderboardTable(data) {
         const usernameCell = document.createElement('td');
         usernameCell.textContent = entry.username;
         usernameCell.className = 'text-center';
+        const entryRolls = Array.isArray(entry.rollLog) ? entry.rollLog : (Array.isArray(entry.rolls) ? entry.rolls : []);
+        const luckText = luckScoreSuffix(entryRolls);
+        const luckSpan = document.createElement('span');
+        luckSpan.className = 'ml-1 text-xs font-normal opacity-70';
+        luckSpan.textContent = `· ${luckText}`;
+        usernameCell.appendChild(luckSpan);
+        usernameCell.title = `${entry.username} — ${luckText}`;
 
         const yearCell = document.createElement('td');
         const year = Math.max(1, Math.floor(Number(entry.playerYear) || 1));
@@ -6935,7 +6942,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.4';
+    const GAME_VERSION = '3.5';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
