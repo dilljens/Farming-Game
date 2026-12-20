@@ -28,8 +28,15 @@
     // load so the game opens with no network (backend sync retries when
     // it returns). Versioned cache turns over with GAME_VERSION.
     if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloadedForWorker = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadedForWorker) return;
+        reloadedForWorker = true;
+        location.reload();
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
       });
     }
     </script>

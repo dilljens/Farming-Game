@@ -1,11 +1,12 @@
 /* Farming Game service worker — offline shell + stale-proof updates.
- * Cache-first for same-version app shell (instant loads, works offline);
+ * Network-first for pages so a reload gets the latest build immediately;
+ * cache-first for versioned static assets (instant loads, works offline);
  * network-first for CDN libs (they change rarely, but we never pin stale).
  * Versioned cache name MUST match GAME_VERSION in scripts.js — a new
  * version installs fresh, activates immediately, and deletes old caches,
  * so updates can never strand a client on a half-old shell.
  */
-const SW_VERSION = '2.9';
+const SW_VERSION = '3.0';
 const CACHE = `farming-game-v${SW_VERSION}`;
 const APP_SHELL = [
   './',
@@ -45,7 +46,24 @@ self.addEventListener('fetch', (e) => {
        url.pathname.startsWith('/trades'))) {
     return;
   }
-  // Same-origin app shell: cache-first, refresh in background.
+  // HTML entry / navigation: network-first so a reload always picks up the
+  // current index (and its new ?v= asset URLs), falling back to cache offline.
+  if (e.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      }).catch(async () =>
+        (await caches.match(e.request)) || (await caches.match('./index.html')) || caches.match('./')
+      )
+    );
+    return;
+  }
+  // Same-origin app shell assets: cache-first (their ?v= tokens change on
+  // every deploy, so a fresh index never requests a stale cached version).
   if (url.origin === self.location.origin) {
     e.respondWith(
       caches.match(e.request).then((hit) => {
