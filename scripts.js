@@ -7034,7 +7034,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.8';
+    const GAME_VERSION = '3.9';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
@@ -7373,6 +7373,15 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // The Corn row uses the grain quantity and the same harvester bonus as
     // grain; tapping Grain itself never doubles (0/1 only, like Fruit/Cows).
     let cornDoubled = false;
+    // Persist the ×2 toggles per device so a reload (including the automatic
+    // worker refresh) can't silently uncheck them mid-game. Only the chosen
+    // uncheck, Christmas, or the user flipping the box changes these.
+    const readDoubleToggle = (key) => {
+        try { return localStorage.getItem(key) === '1'; } catch { return false; }
+    };
+    const saveDoubleToggle = (key, on) => {
+        try { localStorage.setItem(key, on ? '1' : '0'); } catch {}
+    };
     // Hay toggle lives on the table's dataset (not the Hay tap state) so
     // the top-level populateRollTable can stack it with the tap multiplier.
     function hayToggleOn() {
@@ -7397,13 +7406,15 @@ window.addEventListener('DOMContentLoaded', (event) => {
         const table = document.querySelector('.roll-table');
         if (!table) return;
         table.dataset.hayToggle2 = on ? '1' : '0';
+        saveDoubleToggle('fgDblHay', !!on);
         const { td, state } = rollAssetState('Hay');
         if (td) updateAssetDisplay(td, state);
         populateRollTable();
         syncDoubleToggles();
     }
     function setCornDoubled(on) {
-        cornDoubled = on;
+        cornDoubled = !!on;
+        saveDoubleToggle('fgDblCorn', cornDoubled);
         ensureCornRow();
         populateRollTable();
         syncDoubleToggles();
@@ -7450,6 +7461,12 @@ window.addEventListener('DOMContentLoaded', (event) => {
         try { refreshBurtDeal(); } catch {}
         try { validateBuyConfirm(); } catch {}
     });
+    // Restore persisted toggles before the first table paint.
+    cornDoubled = readDoubleToggle('fgDblCorn');
+    const rollTableEl = document.querySelector('.roll-table');
+    if (rollTableEl) rollTableEl.dataset.hayToggle2 = readDoubleToggle('fgDblHay') ? '1' : '0';
+    ensureCornRow();
+    populateRollTable();
     syncDoubleToggles();
 
     function updateAssetDisplay(td, state) {
