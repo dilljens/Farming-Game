@@ -1151,13 +1151,26 @@ function updateActionButtonStates() {
     // the player can't cover the financing, with an honest title naming the
     // split.
     try { syncBurtInModal(); } catch {}
-    // Short on cash just opens the Pay Per Acre modal in pay mode: the
-    // player picks a preset or types the exact total, then Pays (or
-    // Borrows when short). Nothing moves until they confirm inside.
+    // Short on cash — sits left of Pay Per Acre: pays the current pay-mode
+    // total using a penalty loan in one tap when cash is short. When cash
+    // already covers it, it just opens Pay Per Acre.
     const shortOnCashBtn = document.getElementById('shortOnCashBtn');
     if (shortOnCashBtn) {
-        shortOnCashBtn.title = 'Opens Pay Per Acre — pick an amount or type the exact total';
-        setButtonDisabled(shortOnCashBtn, false);
+        const total = currentPayPerAcreTotal();
+        if (!(total > 0)) {
+            shortOnCashBtn.title = 'Pick a pay option first (open Pay Per Acre)';
+            setButtonDisabled(shortOnCashBtn, true);
+        } else if (cashTotal >= total) {
+            shortOnCashBtn.title = `Cash covers the $${total.toLocaleString()} — opens Pay Per Acre`;
+            setButtonDisabled(shortOnCashBtn, false);
+        } else {
+            const loan = expenseLoanAmount(total);
+            const capOk = getCurrentLoanTotal() + loan <= debtCap();
+            shortOnCashBtn.title = capOk
+                ? `Borrows $${loan.toLocaleString()} (covers $${total.toLocaleString()}, keeps $0) and pays it`
+                : `Debt cap $${debtCap().toLocaleString()} blocks this loan`;
+            setButtonDisabled(shortOnCashBtn, !capOk);
+        }
     }
 
     // Gain Per Acre
@@ -1626,11 +1639,13 @@ function updateLeaderboardTable(data) {
         usernameCell.className = 'text-center';
         const entryRolls = Array.isArray(entry.rollLog) ? entry.rollLog : (Array.isArray(entry.rolls) ? entry.rolls : []);
         const luckText = luckScoreSuffix(entryRolls);
+        const entryLuckInfo = luckInfoForRolls(entryRolls);
+        const entryOdds = entryLuckInfo.n ? ` · ${luckOddsText(entryLuckInfo.score, entryLuckInfo.n)}` : '';
         const luckSpan = document.createElement('span');
         luckSpan.className = 'ml-1 text-xs font-normal opacity-70';
-        luckSpan.textContent = `· ${luckText}`;
+        luckSpan.textContent = `· ${luckText}${entryOdds}`;
         usernameCell.appendChild(luckSpan);
-        usernameCell.title = `${entry.username} — ${luckText}`;
+        usernameCell.title = `${entry.username} — ${luckText}${entryOdds ? ` · ${luckOddsText(entryLuckInfo.score, entryLuckInfo.n)} games` : ''}`;
 
         const yearCell = document.createElement('td');
         const year = Math.max(1, Math.floor(Number(entry.playerYear) || 1));
@@ -1765,10 +1780,12 @@ function buildChartDatasets(data) {
             && ((p.roomCode ?? null) === (group.roomCode ?? null)));
         const playerRolls = playerDocs.flatMap((p) => Array.isArray(p.rollLog) ? p.rollLog : (Array.isArray(p.rolls) ? p.rolls : []));
         const luckText = luckScoreSuffix(playerRolls);
+        const luckInfo = luckInfoForRolls(playerRolls);
+        const oddsText = luckInfo.n ? ` · ${luckOddsText(luckInfo.score, luckInfo.n)}` : '';
         return {
             // y is pre-mapped through the hybrid worth axis (linear $0–100k,
             // log above) — Chart.js draws it as a plain linear scale.
-            label: `${group.username} · ${luckText} (Y${year})`,
+            label: `${group.username} · ${luckText}${oddsText} (Y${year})`,
             data: elapsedHistory.map(point => ({ x: point.x, y: worthAxisPos(point.v) })),
             borderColor: color,
             backgroundColor: color,
@@ -2287,6 +2304,34 @@ function luckScoreSuffix(rolls) {
     if (!info.n) return 'luck —';
     return `luck ${info.score >= 0 ? '+' : ''}${info.score.toFixed(1)}`;
 }
+// High-accuracy erfc approximation (Numerical Recipes 6.2.2) for normal tails.
+function erfcApprox(x) {
+    const z = Math.abs(Number(x) || 0);
+    const t = 1 / (1 + 0.5 * z);
+    const ans = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? ans : 2 - ans;
+}
+// Odds for a luck z-score: one-sided chance of being this lucky (or hotter)
+// for a positive score, or this unlucky (or colder) for a negative one.
+// Both use P(Z >= |z|) = 0.5 * erfc(|z| / sqrt(2)).
+function luckOneIn(score) {
+    const tail = 0.5 * erfcApprox(Math.abs(Number(score) || 0) / Math.SQRT2);
+    const p = Math.max(tail, 1e-12);
+    return 1 / p;
+}
+function formatOneIn(n) {
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    if (n >= 1e9) return `1 in >1B`;
+    if (n >= 1e6) return `1 in ${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+    if (n >= 1000) return `1 in ${Math.round(n / 1000).toLocaleString('en-US')}k`;
+    if (n >= 100) return `1 in ${Math.round(n).toLocaleString('en-US')}`;
+    if (n >= 10) return `1 in ${Math.round(n)}`;
+    return `1 in ${n.toFixed(1)}`;
+}
+function luckOddsText(score, n) {
+    if (!(Number(n) > 0)) return '';
+    return formatOneIn(luckOneIn(score));
+}
 function refreshRollCharts() {
     const chartWrap = document.getElementById('leaderboardChartWrap');
     // Do not build charts while the Chart pane is hidden: a canvas created
@@ -2489,7 +2534,10 @@ function refreshRollCharts() {
             if (cap) {
                 if (!luckSets.length) cap.textContent = 'No rolls logged yet.';
                 else if (luckSets.length === 1 && luckSets[0].n === 0) cap.textContent = `${luckSets[0].label} has no rolls logged yet — roll the dice or pick Everyone.`;
-                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs ${p.basis === 'deal' ? 'avg deal' : 'avg die'})`).join('   ·   ') || 'No rolls logged yet.';
+                else cap.textContent = luckSets.filter(p => p.n > 0).map(p => {
+                    const odds = luckOddsText(p.score, p.n);
+                    return `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs ${p.basis === 'deal' ? 'avg deal' : 'avg die'}${odds ? ` · ${odds} games` : ''})`;
+                }).join('   ·   ') || 'No rolls logged yet.';
             }
         } catch {}
     }
@@ -5961,11 +6009,30 @@ document.getElementById('payPerAcreBtn').addEventListener('click', (event) => {
 // the pay modal; cash short → borrow the $1,000 increment and pay it.
 document.getElementById('shortOnCashBtn')?.addEventListener('click', (event) => {
     event.preventDefault();
-    // Always open the modal: the player enters or picks the amount there.
-    // Pay covers it from cash; the modal's Borrow button covers shortfall.
-    isGainMode = false;
-    updateModalForMode();
-    showPayPerAcreModal();
+    const total = currentPayPerAcreTotal();
+    if (!(total > 0)) {
+        isGainMode = false;
+        updateModalForMode();
+        showPayPerAcreModal();
+        return;
+    }
+    updateTotals();
+    if (getCurrentCashTotal() >= total) {
+        isGainMode = false;
+        updateModalForMode();
+        showPayPerAcreModal();
+        return;
+    }
+    const loan = expenseLoanAmount(total);
+    if (getCurrentLoanTotal() + loan > debtCap()) {
+        sayStatus(`Debt cap $${debtCap().toLocaleString()} blocks the $${loan.toLocaleString()} loan — pay down debt first.`);
+        updateActionButtonStates();
+        return;
+    }
+    if (borrowForExpense(total, 'Per-acre pay')) {
+        undoToast(`Short on cash — borrowed $${loan.toLocaleString()}, paid $${total.toLocaleString()} per-acre cost (kept $0)`);
+        updateActionButtonStates();
+    }
 });
 
 // Event listener for the gain per acre button
@@ -6965,7 +7032,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.6';
+    const GAME_VERSION = '3.7';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
