@@ -1691,21 +1691,40 @@ function playerColor(name) {
     // distinct colors. Falls back to the old name hash when no roster is
     // given (stable across clients for ad-hoc uses).
     const roster = playerColor._roster;
+    const lookup = String(name ?? '?').trim() || '?';
     if (Array.isArray(roster)) {
-        const i = roster.indexOf(String(name || '?'));
+        const i = roster.indexOf(lookup);
         if (i >= 0) return PLAYER_PALETTE[i % PLAYER_PALETTE.length];
     }
-    const s = String(name || '?');
+    const s = lookup;
     let h = 0;
     for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     return PLAYER_PALETTE[h % PLAYER_PALETTE.length];
 }
 // Pin a roster so playerColor assigns distinct colours by position.
-// Players keep their colour as long as the roster ORDER is stable —
-// luckEntries preserves board order and buildChartDatasets sorts by
-// username, so each chart is internally consistent.
+// All charts call pinCanonicalRoster so the same player gets the same colour
+// everywhere regardless of board order (net-worth, rolls, and luck charts).
 function pinPaletteRoster(usernames) {
     playerColor._roster = Array.isArray(usernames) ? usernames.map(u => String(u)) : null;
+}
+function canonicalRoster(entries) {
+    const seen = new Set();
+    const names = [];
+    for (const entry of (Array.isArray(entries) ? entries : [])) {
+        const raw = typeof entry === 'string' ? entry : entry?.username;
+        const name = String(raw ?? '?').trim() || '?';
+        if (seen.has(name)) continue;
+        seen.add(name);
+        names.push(name);
+    }
+    names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
+    return names;
+}
+// Pin ONE canonical (sorted, de-duplicated) roster for every chart.
+function pinCanonicalRoster(entries) {
+    const names = canonicalRoster(entries);
+    if (names.length) pinPaletteRoster(names);
+    return names;
 }
 // Keep the old name working: order-based index still maps into the palette.
 function paletteColor(index, total) {
@@ -1721,13 +1740,15 @@ function buildChartDatasets(data) {
     // sideways relative to each other.
     const merged = mergeHistoriesByPlayer(data);
     if (merged.length === 0) return [];
+    // Use the canonical room roster when available so every chart shares the
+    // same name -> colour map; fall back to the merged history names.
+    if (!pinCanonicalRoster(data).length) pinCanonicalRoster(merged.map((g) => g.username));
     const start = Math.min(...merged.map((group) => group.gameCreatedAt));
     const ordered = [...merged].sort((a, b) =>
         String(a.username || '').localeCompare(String(b.username || ''), undefined, { sensitivity: 'base' }));
     return ordered.map((group, i) => {
         // Infinity buffer: true elapsed wall time, no gap compression.
         const elapsedHistory = buildElapsedHistory(group.history, start, Infinity);
-        pinPaletteRoster(ordered.map(g => g.username));
         const color = playerColor(group.username);
         // Label by the player's year (matches the board's Year column).
         const src = (latestLeaderboardData || []).find((p) => (p.username || '') === group.username
@@ -2155,9 +2176,14 @@ function refreshRollCharts() {
     const src = currentChartSource();
     const ink = chartInk();
     const players = luckEntries();
-    // Pin the roster BEFORE any color is assigned: position in this list
-    // is the color, so N players always get N distinct entries.
-    try { pinPaletteRoster(players.map(p => p.username)); } catch {}
+    // Keep the same canonical name -> colour map as the net-worth chart so
+    // a player's line, roll dots, and luck bars all share one colour.
+    try {
+        const rosterSource = (Array.isArray(latestLeaderboardData) && latestLeaderboardData.length)
+            ? latestLeaderboardData
+            : players;
+        pinCanonicalRoster(rosterSource);
+    } catch {}
     // Rolls over time: one dot per roll, y = face value.
     // Per-player luck: who is actually rolling hot? In the live game the roster
     // carries each player's own log (synced in their board doc); past archived
@@ -6896,7 +6922,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.2';
+    const GAME_VERSION = '3.3';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
