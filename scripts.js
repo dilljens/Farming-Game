@@ -949,10 +949,24 @@ function undoLastAction() {
     undoToast(`Undid: ${a.label}`);
 }
 
-// Ledger entries are {v, note} objects; legacy saves hold bare numeric
+// Stable ID for every ledger entry and roll log entry so backfill, sync,
+// edits and undo can track individual entries instead of matching only
+// values/notes. Uses crypto.randomUUID when available.
+function newEntryId(prefix = 'tx') {
+    try {
+        if (globalThis.crypto?.randomUUID) return `${prefix}-${crypto.randomUUID()}`;
+    } catch {}
+    const seq = (newEntryId._n = (newEntryId._n || 0) + 1);
+    return `${prefix}-${Date.now().toString(36)}-${seq.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+// Ledger entries are {id, v, note} objects; legacy saves hold bare numeric
 // strings, which read as valueless notes. txAmount/txNote normalize both.
-function txEntry(value, note) {
-    return { v: String(value), note: String(note || '') };
+function txEntry(value, note, id) {
+    return {
+        id: (id != null && String(id).trim()) ? String(id) : newEntryId('tx'),
+        v: String(value),
+        note: String(note || '')
+    };
 }
 function txAmount(entry) {
     const raw = entry && typeof entry === 'object' ? entry.v : entry;
@@ -1408,6 +1422,14 @@ function sendDataToServerAfterSeed(totalWorth, username, generation) {
     // Ledger is the durable roll record; make sure the chart series includes
     // every "Hay roll 5" entry even if a past client only wrote the ledger.
     syncRollLogFromLedger();
+    // Guarantee every persisted ledger entry and roll entry carries a unique id.
+    try {
+        if (data.transactions) {
+            data.transactions.cash = normalizeLedger(data.transactions.cash, []);
+            data.transactions.loan = normalizeLedger(data.transactions.loan, []);
+        }
+    } catch {}
+    try { ensureRollLogIds(); syncRollLogFromLedger(); } catch {}
 
     const payload = {
         username: username,
@@ -3710,6 +3732,38 @@ function recordRoll(v, rankOverride) {
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
 }
+function ensureRollLogIds() {
+    let changed = false;
+    let top = Number(rollSeq) || 0;
+    for (const r of rollLog) {
+        const id = Number(r?.id);
+        if (Number.isFinite(id) && id > top) top = id;
+    }
+    const seen = new Set();
+    const clean = [];
+    for (const r of rollLog) {
+        if (!r || typeof r !== 'object' || !(Number(r.v) >= 1 && Number(r.v) <= 6)) {
+            changed = true;
+            continue;
+        }
+        let id = Number(r.id);
+        if (!(Number.isFinite(id) && id > 0) || seen.has(id)) {
+            top += 1;
+            id = top;
+            r.id = id;
+            changed = true;
+        } else if (r.id !== id) {
+            r.id = id;
+            changed = true;
+        }
+        seen.add(id);
+        clean.push(r);
+    }
+    if (clean.length !== rollLog.length) rollLog = clean;
+    rollSeq = Math.max(Number(rollSeq) || 0, top);
+    if (changed && typeof data === 'object' && data) data.rolls = rollLog;
+    return changed;
+}
 function parseLedgerRollEntry(entry) {
     const note = txNote(entry).trim();
     if (!note) return null;
@@ -3726,6 +3780,7 @@ function parseLedgerRollEntry(entry) {
 // faces the ledger has more of than rollLog, so live logging never doubles.
 function syncRollLogFromLedger() {
     try {
+        ensureRollLogIds();
         const ledger = Array.isArray(data?.transactions?.cash) ? data.transactions.cash : [];
         if (!ledger.length) return false;
         const ledgerRolls = [];
@@ -3780,6 +3835,7 @@ function syncRollLogFromLedger() {
 // Import roll entries synced from another device without duplicating ids.
 function adoptRemoteRollLog(remoteRolls) {
     if (!Array.isArray(remoteRolls) || !remoteRolls.length) return false;
+    ensureRollLogIds();
     let changed = false;
     let top = Number(rollSeq) || 0;
     for (const r of rollLog) top = Math.max(top, Number(r?.id) || 0);
@@ -3806,6 +3862,7 @@ function adoptRemoteRollLog(remoteRolls) {
         rollSeq = Math.max(top, Number(rollSeq) || 0);
         if (typeof data === 'object' && data) data.rolls = rollLog;
     }
+    ensureRollLogIds();
     return changed;
 }
 function rollDice() {
@@ -5210,8 +5267,8 @@ function getBaseState() {
             toppenish: 0
         },
         transactions: {
-            cash: ['5000'],
-            loan: ['5000']
+            cash: [txEntry(5000, '')],
+            loan: [txEntry(5000, '')]
         },
         // Journal-based undo: every money+qty mutation pushes ONE action;
         // undo reverses the whole action (all ledger legs + qty/ridge
@@ -5225,15 +5282,21 @@ function getBaseState() {
 
 let data = getBaseState();
 
-// Legacy saves hold bare numeric strings; current entries are {v, note}
-// objects. Normalize both into objects so every reader sees one shape.
+// Legacy saves hold bare numeric strings; current entries are {id, v, note}
+// objects. Normalize both into objects with a unique stable id so every
+// entry can be tracked across save/merge/backfill.
 function normalizeLedger(savedList, fallback) {
     if (!Array.isArray(savedList)) return fallback;
+    const seen = new Set();
     return savedList.map((e) => {
+        const rawId = e && typeof e === 'object' && e.id != null ? String(e.id).trim() : '';
+        let id = rawId;
+        if (!id || seen.has(id)) id = newEntryId('tx');
+        seen.add(id);
         if (e && typeof e === 'object') {
-            return { v: String(e.v ?? ''), note: String(e.note || '') };
+            return { id, v: String(e.v ?? ''), note: String(e.note || '') };
         }
-        return { v: String(e ?? ''), note: '' };
+        return { id, v: String(e ?? ''), note: '' };
     });
 }
 // Split-brain merge: a second device wrote a different gameId after ours
@@ -5251,7 +5314,7 @@ function mergeRemoteLedger(remote) {
             for (const e of theirs) {
                 if (!seen.has(key(e))) { mine.push(e); seen.add(key(e)); }
             }
-            data.transactions[side] = mine.slice(0, 200);
+            data.transactions[side] = normalizeLedger(mine, []).slice(0, 200);
         }
         if (Array.isArray(remote.history)) {
             const have = new Set((myHistoryCache || []).map(p => p.t));
@@ -5461,7 +5524,7 @@ function loadFromLocalStorage() {
         } catch { rollLog = []; }
         // Backfill any rolls that exist only as ledger notes (old cached
         // clients wrote the payout note without a roll_log entry).
-        try { syncRollLogFromLedger(); } catch {}
+        try { ensureRollLogIds(); syncRollLogFromLedger(); } catch {}
         // Blank slate: the peek browser had started a half-finished game (localStorage
         // from an old deploy with stray quantities). Fresh visitors get Hay 1 / Grain 1 /
         // everything else 0 — matching the in-repo defaults in index.html.
@@ -6833,7 +6896,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.1';
+    const GAME_VERSION = '3.2';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
