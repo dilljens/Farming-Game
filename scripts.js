@@ -1446,7 +1446,9 @@ function sendDataToServerAfterSeed(totalWorth, username, generation) {
     // clobber a fresher board — the backend keeps last-write-wins, so we
     // check the server's updatedAt first and rebase our local-only points
     // onto it instead of overwriting (see mergeRemoteLedger below).
-    payload.dirtyAt = Date.now();
+    // Keep this timestamp local: it is not a column, and sending it makes
+    // PostgREST reject the whole write (PGRST204 unknown column).
+    const dirtyAt = Date.now();
     const userDocRef = doc(db, 'leaderboard', auth.currentUser.uid);
     leaderboardWriteQueue = leaderboardWriteQueue
         .then(async () => {
@@ -1456,11 +1458,10 @@ function sendDataToServerAfterSeed(totalWorth, username, generation) {
                 if (snap.exists()) {
                     const remote = snap.data() || {};
                     const remoteTs = Number(new Date(remote.updatedAt || 0).getTime());
-                    const localBase = Number(data?.game?.createdAt) || 0;
                     // Another device (or a newer session here) wrote after
                     // our game started: adopt their ledger/history deltas
                     // rather than overwriting with our older snapshot.
-                    if (Number.isFinite(remoteTs) && remoteTs > (payload.dirtyAt - 1000) && remote.gameId !== data.game.id) {
+                    if (Number.isFinite(remoteTs) && remoteTs > (dirtyAt - 1000) && remote.gameId !== data.game.id) {
                         try { mergeRemoteLedger(remote); } catch {}
                         return;
                     }
@@ -6726,7 +6727,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '2.6';
+    const GAME_VERSION = '2.7';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';

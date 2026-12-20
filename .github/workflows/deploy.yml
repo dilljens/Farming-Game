@@ -15,6 +15,7 @@ on:
       - 'pricing.js'
       - 'manifest.json'
       - 'icon-*.svg'
+      - 'sw.js'
       - 'vendor/**'
       - 'backend/**'
       - '.github/workflows/deploy.yml'

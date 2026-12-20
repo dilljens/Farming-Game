@@ -5,7 +5,7 @@
  * version installs fresh, activates immediately, and deletes old caches,
  * so updates can never strand a client on a half-old shell.
  */
-const SW_VERSION = '2.6';
+const SW_VERSION = '2.7';
 const CACHE = `farming-game-v${SW_VERSION}`;
 const APP_SHELL = [
   './',
@@ -36,6 +36,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
+  // Same-origin API (PostgREST lives on this origin in prod). Never cache
+  // these: the game polls them for live board/trade updates, and a cached
+  // response would serve stale JSON and shadow polls. Let the network handle it.
+  if (url.origin === self.location.origin &&
+      (url.pathname.startsWith('/leaderboard') ||
+       url.pathname.startsWith('/rooms') ||
+       url.pathname.startsWith('/trades'))) {
+    return;
+  }
   // Same-origin app shell: cache-first, refresh in background.
   if (url.origin === self.location.origin) {
     e.respondWith(
