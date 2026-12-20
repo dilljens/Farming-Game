@@ -1645,7 +1645,7 @@ function updateLeaderboardTable(data) {
         luckSpan.className = 'ml-1 text-xs font-normal opacity-70';
         luckSpan.textContent = `· ${luckText}${entryOdds}`;
         usernameCell.appendChild(luckSpan);
-        usernameCell.title = `${entry.username} — ${luckText}${entryOdds ? ` · ${luckOddsText(entryLuckInfo.score, entryLuckInfo.n)} games` : ''}`;
+        usernameCell.title = `${entry.username} — ${luckText}${entryOdds ? ` · ${entryOdds}` : ''}`;
 
         const yearCell = document.createElement('td');
         const year = Math.max(1, Math.floor(Number(entry.playerYear) || 1));
@@ -2321,16 +2321,18 @@ function luckOneIn(score) {
 }
 function formatOneIn(n) {
     if (!Number.isFinite(n) || n <= 0) return '—';
-    if (n >= 1e9) return `1 in >1B`;
-    if (n >= 1e6) return `1 in ${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
-    if (n >= 1000) return `1 in ${Math.round(n / 1000).toLocaleString('en-US')}k`;
-    if (n >= 100) return `1 in ${Math.round(n).toLocaleString('en-US')}`;
-    if (n >= 10) return `1 in ${Math.round(n)}`;
-    return `1 in ${n.toFixed(1)}`;
+    if (n >= 1e9) return '1 in >1B games';
+    if (n >= 1e6) return `1 in ${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M games`;
+    if (n >= 1000) return `1 in ${Math.round(n / 1000).toLocaleString('en-US')}k games`;
+    if (n >= 100) return `1 in ${Math.round(n).toLocaleString('en-US')} games`;
+    if (n >= 10) return `1 in ${Math.round(n)} games`;
+    return `1 in ${n.toFixed(1)} games`;
 }
 function luckOddsText(score, n) {
     if (!(Number(n) > 0)) return '';
-    return formatOneIn(luckOneIn(score));
+    // Use the displayed 1-decimal z so the odds always match the printed score.
+    const shown = Number(Number(score).toFixed(1));
+    return formatOneIn(luckOneIn(shown));
 }
 function refreshRollCharts() {
     const chartWrap = document.getElementById('leaderboardChartWrap');
@@ -2536,7 +2538,7 @@ function refreshRollCharts() {
                 else if (luckSets.length === 1 && luckSets[0].n === 0) cap.textContent = `${luckSets[0].label} has no rolls logged yet — roll the dice or pick Everyone.`;
                 else cap.textContent = luckSets.filter(p => p.n > 0).map(p => {
                     const odds = luckOddsText(p.score, p.n);
-                    return `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs ${p.basis === 'deal' ? 'avg deal' : 'avg die'}${odds ? ` · ${odds} games` : ''})`;
+                    return `${p.label}: ${luckLabel(p.score, p.n)} (${p.n} rolls, z ${p.score >= 0 ? '+' : ''}${p.score.toFixed(1)} vs ${p.basis === 'deal' ? 'avg deal' : 'avg die'}${odds ? ` · ${odds}` : ''})`;
                 }).join('   ·   ') || 'No rolls logged yet.';
             }
         } catch {}
@@ -7032,7 +7034,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.7';
+    const GAME_VERSION = '3.8';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';

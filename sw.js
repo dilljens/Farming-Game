@@ -6,7 +6,7 @@
  * version installs fresh, activates immediately, and deletes old caches,
  * so updates can never strand a client on a half-old shell.
  */
-const SW_VERSION = '3.7';
+const SW_VERSION = '3.8';
 const CACHE = `farming-game-v${SW_VERSION}`;
 const APP_SHELL = [
   './',
