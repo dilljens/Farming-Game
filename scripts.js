@@ -1754,10 +1754,14 @@ function buildChartDatasets(data) {
         const src = (latestLeaderboardData || []).find((p) => (p.username || '') === group.username
             && ((p.roomCode ?? null) === (group.roomCode ?? null)));
         const year = Math.max(1, Math.floor(Number(src?.playerYear) || 1));
+        const playerDocs = (latestLeaderboardData || []).filter((p) => (p.username || '') === group.username
+            && ((p.roomCode ?? null) === (group.roomCode ?? null)));
+        const playerRolls = playerDocs.flatMap((p) => Array.isArray(p.rollLog) ? p.rollLog : (Array.isArray(p.rolls) ? p.rolls : []));
+        const luckText = luckScoreSuffix(playerRolls);
         return {
             // y is pre-mapped through the hybrid worth axis (linear $0–100k,
             // log above) — Chart.js draws it as a plain linear scale.
-            label: `${group.username} (Y${year})`,
+            label: `${group.username} · ${luckText} (Y${year})`,
             data: elapsedHistory.map(point => ({ x: point.x, y: worthAxisPos(point.v) })),
             borderColor: color,
             backgroundColor: color,
@@ -2172,22 +2176,6 @@ let rollFreqChart = null;
 // tooltips look the face up here instead of reading the nudged position.
 const luckTrueFace = new Map();
 const ROLL_LABELS = ['1', '2', '3', '4', '5', '6'];
-function refreshRollCharts() {
-    const src = currentChartSource();
-    const ink = chartInk();
-    const players = luckEntries();
-    // Keep the same canonical name -> colour map as the net-worth chart so
-    // a player's line, roll dots, and luck bars all share one colour.
-    try {
-        const rosterSource = (Array.isArray(latestLeaderboardData) && latestLeaderboardData.length)
-            ? latestLeaderboardData
-            : players;
-        pinCanonicalRoster(rosterSource);
-    } catch {}
-    // Rolls over time: one dot per roll, y = face value.
-    // Per-player luck: who is actually rolling hot? In the live game the roster
-    // carries each player's own log (synced in their board doc); past archived
-    // games only hold this device's rolls, so the chart says whose they are.
 function luckEntries() {
     const src = currentChartSource();
     if (src.current) {
@@ -2264,6 +2252,39 @@ function myPlayerName() {
         return n && n !== 'Enter name' ? n : 'You';
     } catch { return 'You'; }
 }
+// Compute one player's luck z-score from a roll list (same basis as the
+// luck chart: deal-relative ranks when every roll has one, else faces).
+function luckInfoForRolls(rolls) {
+    const valid = (Array.isArray(rolls) ? rolls : []).filter(r => Number(r?.v) >= 1 && Number(r?.v) <= 6);
+    const counts = [1, 2, 3, 4, 5, 6].map(v => valid.filter(r => Number(r.v) === v).length);
+    const ranks = valid.map(r => Number(r.rank)).filter(Number.isFinite);
+    const hasRanks = valid.length > 0 && ranks.length === valid.length;
+    const score = hasRanks ? luckScore(counts, ranks) : luckScore(counts);
+    return { score, n: valid.length, basis: hasRanks ? 'deal' : 'faces', counts };
+}
+// Compact score text shown beside the player's name in the main chart.
+function luckScoreSuffix(rolls) {
+    const info = luckInfoForRolls(rolls);
+    if (!info.n) return 'luck —';
+    return `luck ${info.score >= 0 ? '+' : ''}${info.score.toFixed(1)}`;
+}
+function refreshRollCharts() {
+    const src = currentChartSource();
+    const ink = chartInk();
+    const players = luckEntries();
+    // Keep the same canonical name -> colour map as the net-worth chart so
+    // a player's line, roll dots, and luck bars all share one colour.
+    try {
+        const rosterSource = (Array.isArray(latestLeaderboardData) && latestLeaderboardData.length)
+            ? latestLeaderboardData
+            : players;
+        pinCanonicalRoster(rosterSource);
+    } catch {}
+    // Rolls over time: one dot per roll, y = face value.
+    // Per-player luck: who is actually rolling hot? In the live game the roster
+    // carries each player's own log (synced in their board doc); past archived
+    // games only hold this device's rolls, so the chart says whose they are.
+
 // Dots sit exactly on their face's line (y = face value). Same-timestamp
 // repeats walk rightward in 45s steps so they read as a cluster, not
 // one dot — the y never moves, so every dot stays on its line.
@@ -2402,16 +2423,8 @@ function myPlayerName() {
         const only = luckFilterName();
         const shown = only === 'all' ? players : players.filter(p => p.username === only);
         const luckSets = shown.map((p) => {
-            const counts = [1, 2, 3, 4, 5, 6].map(v => p.rolls.filter(r => Number(r.v) === v).length);
-            const ranks = p.rolls.map(r => Number(r.rank)).filter(Number.isFinite);
-            // Rank path when every roll carries a deal standing; face
-            // fallback for fixed tables and pre-rank history.
-            const score = ranks.length === p.rolls.length && p.rolls.length
-                ? luckScore(counts, ranks)
-                : luckScore(counts);
-            // Caption names the basis so mixed rooms read honestly.
-            const basis = ranks.length === p.rolls.length && p.rolls.length ? 'deal' : 'faces';
-            return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score, n: p.rolls.length, basis };
+            const { score, n: rollCount, basis, counts } = luckInfoForRolls(p.rolls);
+            return { label: p.username, data: counts, backgroundColor: playerColor(p.username), score, n: rollCount, basis };
         });
         luckSets.sort((a, b) => b.score - a.score);
         if (!rollFreqChart) {
@@ -6922,7 +6935,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.3';
+    const GAME_VERSION = '3.4';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
