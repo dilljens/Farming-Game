@@ -1586,6 +1586,11 @@ body[data-theme="dark-x"] .pay-per-acre-table button.pay-acre-button:not(.select
     margin-top: 8px;
     margin-bottom: 16px;
 }
+#leaderboardChartWrap canvas { max-width: 100%; }
+/* Touch devices: vertical swipes over a chart must scroll the page. */
+@media (pointer: coarse) {
+    #leaderboardChartWrap canvas { touch-action: pan-y !important; }
+}
 /* The net-worth plot keeps its own sized box; the mini charts below follow
    in normal flow instead of being clipped by a fixed-height parent. */
 .chart-main-wrap {
@@ -1630,10 +1635,21 @@ body[data-theme="dark"] .chart-mini-caption { color: #cbd5e1; }
 }
 @media screen and (max-width: 700px) {
     .chart-main-wrap {
-        height: clamp(260px, 40vh, 320px);
+        /* Extra height so a wrapped legend (name + luck score lines) never
+           squeezes or clips the plot on phones. */
+        height: clamp(320px, 54vh, 400px);
     }
     /* keep the chart stack clear of the fixed bottom tab bar */
     #leaderboardChartWrap {
         margin-bottom: 24px;
+    }
+    #leaderboardChartWrap .leaderboard-header {
+        gap: 6px;
+    }
+    #leaderboardChartWrap .lb-toggle-btn {
+        padding: 6px 9px;
+    }
+    #chartGameSelect {
+        max-width: 150px;
     }
 }

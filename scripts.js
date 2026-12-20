@@ -1943,6 +1943,15 @@ function createProgressChart() {
     if (progressChart || typeof Chart === 'undefined') return;
     const canvas = document.getElementById('progressChart');
     if (!canvas) return;
+    // Touch-first devices scroll the page with a vertical swipe. Registering
+    // the zoom plugin's Hammer pan/pinch recognizers sets touch-action:none
+    // on the canvas and swallows that swipe — charts became a dead zone on
+    // phones. Keep wheel zoom on desktop; phones use the +/- zoom buttons.
+    const touchFirst = (() => {
+        try {
+            return window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 700;
+        } catch { return false; }
+    })();
     // chartjs-plugin-zoom (UMD) exposes itself as ChartZoom; register it so
     // wheel/pinch zoom and drag pan are available on the progress chart.
     if (typeof ChartZoom !== 'undefined') Chart.register(ChartZoom);
@@ -1973,13 +1982,14 @@ function createProgressChart() {
             plugins: {
                 legend: {
                     position: 'bottom',
-                    // Cap the legend height: many players wrap onto several
-                    // rows and used to overlap the plot / neighbouring UI.
-                    maxHeight: 70,
+                    // Never hard-cap the legend: long name + luck labels wrap
+                    // onto several rows on phones and a fixed cap clipped the
+                    // last players off the canvas. The wrapper height is sized
+                    // to leave the plot room for a wrapped legend.
                     labels: {
                         boxWidth: 12,
                         boxHeight: 12,
-                        padding: 10,
+                        padding: 8,
                         usePointStyle: true,
                         font: { size: 11 },
                         color: ink.text
@@ -2002,10 +2012,10 @@ function createProgressChart() {
                     }
                 },
                 zoom: {
-                    pan: { enabled: true, mode: 'x' },
+                    pan: { enabled: !touchFirst, mode: 'x' },
                     zoom: {
                         wheel: { enabled: true },
-                        pinch: { enabled: true },
+                        pinch: { enabled: !touchFirst },
                         mode: 'x'
                     },
                     limits: {
@@ -2065,6 +2075,8 @@ function createProgressChart() {
         }
     });
     progressChart.$defaultWindow = initialWindow;
+    // Belt-and-braces for iOS Safari: never leave the canvas as a scroll trap.
+    try { if (touchFirst) canvas.style.setProperty('touch-action', 'pan-y', 'important'); } catch {}
 }
 
 // Log-axis breakpoints sized for this game: everyone starts at $35k and
@@ -2276,6 +2288,11 @@ function luckScoreSuffix(rolls) {
     return `luck ${info.score >= 0 ? '+' : ''}${info.score.toFixed(1)}`;
 }
 function refreshRollCharts() {
+    const chartWrap = document.getElementById('leaderboardChartWrap');
+    // Do not build charts while the Chart pane is hidden: a canvas created
+    // at display:none starts at 0x0 (blank until a later resize on some
+    // mobile browsers). Opening Chart calls this again when visible.
+    if (chartWrap && chartWrap.classList.contains('hidden')) return;
     const src = currentChartSource();
     const ink = chartInk();
     const players = luckEntries();
@@ -2543,9 +2560,11 @@ function showLeaderboardView(view) {
         createProgressChart(); // lazy: first switch to Chart view
         try { fillChartGameSelect(); } catch {}
         try { refreshRollCharts(); } catch {}
-        if (progressChart) {
-            progressChart.resize();
-            progressChart.update('none');
+        // Force every canvas to the now-visible pane size (mobile Safari can
+        // leave charts created in a hidden tab at their old 0x0 size).
+        for (const ch of [progressChart, rollChart, rollFreqChart]) {
+            if (!ch) continue;
+            try { ch.resize(); ch.update('none'); } catch {}
         }
     }
 }
@@ -2569,8 +2588,12 @@ function setScreen(name, opts = {}) {
     } catch {}
     if (key === 'board') {
         try {
-            if (typeof createProgressChart === 'function') createProgressChart();
-            if (progressChart) { progressChart.resize(); progressChart.update('none'); }
+            const chartVisible = !document.getElementById('leaderboardChartWrap')?.classList.contains('hidden');
+            if (chartVisible && typeof createProgressChart === 'function') createProgressChart();
+            for (const ch of [progressChart, rollChart, rollFreqChart]) {
+                if (!ch) continue;
+                ch.resize(); ch.update('none');
+            }
         } catch {}
     }
 
@@ -6942,7 +6965,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.5';
+    const GAME_VERSION = '3.6';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
