@@ -116,6 +116,9 @@ function sqlCol(table, jsField) {
 async function rest(path, { method = 'GET', body, headers = {} } = {}) {
     const res = await fetch(`${BACKEND_URL}${path}`, {
         method,
+        // Polls must never be served from the browser's HTTP cache — a
+        // cached /leaderboard response freezes the board between changes.
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: body === undefined ? undefined : JSON.stringify(body)
     });
