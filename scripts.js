@@ -1405,6 +1405,9 @@ function sendDataToServerAfterSeed(totalWorth, username, generation) {
     const cash = getCurrentCashTotal();
 
     recordHistoryPoint(totalWorth);
+    // Ledger is the durable roll record; make sure the chart series includes
+    // every "Hay roll 5" entry even if a past client only wrote the ledger.
+    syncRollLogFromLedger();
 
     const payload = {
         username: username,
@@ -1558,6 +1561,10 @@ async function seedHistoryCache(generation) {
         // install / browser): amounts and memos come back together. A device
         // that already has entries keeps them — this never overwrites play.
         try { adoptSyncedLedger(storedData, isDifferentGame); } catch {}
+        try {
+            if (!isDifferentGame) adoptRemoteRollLog(storedData.rollLog);
+            syncRollLogFromLedger();
+        } catch {}
     } catch (err) {
         if (generation !== historySeedGeneration) return;
         console.error('Error loading net worth history:', err);
@@ -3703,6 +3710,104 @@ function recordRoll(v, rankOverride) {
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
     try { refreshRollCharts(); } catch {}
 }
+function parseLedgerRollEntry(entry) {
+    const note = txNote(entry).trim();
+    if (!note) return null;
+    // Payout notes are exactly "Hay roll 5" / "Grain roll 3" etc. Expense
+    // notes mention a roll too but start with "Operating expense" and must
+    // never count as a roll log entry.
+    const m = note.match(/^(Hay|Grain|Fruit|Corn|Cows)\s+roll\s+([1-6])\b/i);
+    if (!m) return null;
+    return { asset: m[1].toLowerCase(), v: Number(m[2]) };
+}
+// Backfill missing roll log entries from the cash ledger. Ledger notes are
+// the durable record (they already survived old clients that didn't write
+// roll_log); rollLog is the per-face series the charts consume. Add only
+// faces the ledger has more of than rollLog, so live logging never doubles.
+function syncRollLogFromLedger() {
+    try {
+        const ledger = Array.isArray(data?.transactions?.cash) ? data.transactions.cash : [];
+        if (!ledger.length) return false;
+        const ledgerRolls = [];
+        for (let i = ledger.length - 1; i >= 0; i--) {
+            const parsed = parseLedgerRollEntry(ledger[i]);
+            if (parsed) ledgerRolls.push(parsed);
+        }
+        if (!ledgerRolls.length) return false;
+        const haveByFace = {};
+        let topId = Number(rollSeq) || 0;
+        for (const r of rollLog) {
+            const v = Number(r?.v);
+            if (v >= 1 && v <= 6) haveByFace[v] = (haveByFace[v] || 0) + 1;
+            const id = Number(r?.id);
+            if (Number.isFinite(id) && id > topId) topId = id;
+        }
+        const ledgerByFace = {};
+        for (const r of ledgerRolls) ledgerByFace[r.v] = (ledgerByFace[r.v] || 0) + 1;
+        const deficit = {};
+        let missingTotal = 0;
+        for (let v = 1; v <= 6; v++) {
+            const d = (ledgerByFace[v] || 0) - (haveByFace[v] || 0);
+            if (d > 0) { deficit[v] = d; missingTotal += d; }
+        }
+        if (!missingTotal) return false;
+        const missingFaces = [];
+        for (const r of ledgerRolls) {
+            if ((deficit[r.v] || 0) > 0) { missingFaces.push(r.v); deficit[r.v] -= 1; }
+        }
+        // Place backfilled rolls before any existing logged roll, spread over
+        // the game's elapsed time so the roll chart shows a sensible timeline.
+        const existingTimes = rollLog.map((r) => Number(r?.t)).filter(Number.isFinite);
+        const now = Date.now();
+        const gameStart = Number(data?.game?.createdAt) || 0;
+        const end = existingTimes.length ? Math.min(...existingTimes) - 1 : now;
+        let start = (gameStart > 0 && gameStart < end) ? gameStart : end - missingFaces.length * 60000;
+        const minSpan = missingFaces.length * 1000;
+        if (end - start < minSpan) start = end - minSpan;
+        const span = Math.max(0, end - start);
+        const added = missingFaces.map((v, i) => {
+            topId += 1;
+            const t = Math.round(start + ((i + 1) * span) / (missingFaces.length + 1));
+            return { t, v, id: topId };
+        });
+        rollLog = rollLog.concat(added).sort((a, b) => Number(a?.t) - Number(b?.t));
+        if (rollLog.length > 500) rollLog = rollLog.slice(-500);
+        rollSeq = topId;
+        if (typeof data === 'object' && data) data.rolls = rollLog;
+        return true;
+    } catch { return false; }
+}
+// Import roll entries synced from another device without duplicating ids.
+function adoptRemoteRollLog(remoteRolls) {
+    if (!Array.isArray(remoteRolls) || !remoteRolls.length) return false;
+    let changed = false;
+    let top = Number(rollSeq) || 0;
+    for (const r of rollLog) top = Math.max(top, Number(r?.id) || 0);
+    const haveIds = new Set(rollLog.map((r) => Number(r?.id)).filter(Number.isFinite));
+    for (const r of remoteRolls) {
+        const v = Number(r?.v);
+        if (!(v >= 1 && v <= 6)) continue;
+        const idNum = Number(r?.id);
+        if (Number.isFinite(idNum) && haveIds.has(idNum)) continue;
+        if (!Number.isFinite(idNum)) {
+            const same = rollLog.some((x) => Number(x?.t) === Number(r?.t) && Number(x?.v) === v);
+            if (same) continue;
+        }
+        const t = Number.isFinite(Number(r?.t)) ? Number(r.t) : Date.now();
+        const entry = { ...r, t, v };
+        if (Number.isFinite(idNum)) { entry.id = idNum; haveIds.add(idNum); top = Math.max(top, idNum); }
+        else { top += 1; entry.id = top; }
+        rollLog.push(entry);
+        changed = true;
+    }
+    if (changed) {
+        rollLog.sort((a, b) => Number(a?.t) - Number(b?.t));
+        rollLog = rollLog.slice(-500);
+        rollSeq = Math.max(top, Number(rollSeq) || 0);
+        if (typeof data === 'object' && data) data.rolls = rollLog;
+    }
+    return changed;
+}
 function rollDice() {
     if (diceRolling) return null;
     const roll = Math.floor(Math.random() * 6) + 1; // 1-6 only
@@ -5155,16 +5260,8 @@ function mergeRemoteLedger(remote) {
             }
             myHistoryCache = capHistoryPoints(normalizeHistoryPoints(myHistoryCache));
         }
-        if (Array.isArray(remote.rollLog)) {
-            const haveIds = new Set(rollLog.map(r => r.id));
-            for (const r of remote.rollLog) {
-                if (r && r.id != null && !haveIds.has(r.id)) { rollLog.push(r); haveIds.add(r.id); }
-            }
-            rollLog = rollLog.slice(-500);
-            let top = rollSeq;
-            for (const r of rollLog) { const id = Number(r && r.id) || 0; if (id > top) top = id; }
-            rollSeq = top;
-        }
+        if (Array.isArray(remote.rollLog)) adoptRemoteRollLog(remote.rollLog);
+        syncRollLogFromLedger();
         updateTransactionLists({ cash: data.transactions.cash, loan: data.transactions.loan });
         updateTotals();
         calculateNet();
@@ -5362,6 +5459,9 @@ function loadFromLocalStorage() {
             }
             rollSeq = Math.max(rollSeq, top);
         } catch { rollLog = []; }
+        // Backfill any rolls that exist only as ledger notes (old cached
+        // clients wrote the payout note without a roll_log entry).
+        try { syncRollLogFromLedger(); } catch {}
         // Blank slate: the peek browser had started a half-finished game (localStorage
         // from an old deploy with stray quantities). Fresh visitors get Hay 1 / Grain 1 /
         // everything else 0 — matching the in-repo defaults in index.html.
@@ -6733,7 +6833,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.0';
+    const GAME_VERSION = '3.1';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
