@@ -3544,7 +3544,11 @@ function revealRollColumn(n) {
 // when you mark your next roll — so anything on screen is always collectable.
 // Fixed mode: no re-deal ever, the classic order stands.
 function reshuffleRollTables() {
-    if (fixedRollsOn()) { try { populateRollTable(); } catch {} return; }
+    if (fixedRollsOn()) {
+        clearRollColumn();
+        try { populateRollTable(); } catch {}
+        return;
+    }
     liveRollValues = {};
     for (const k of Object.keys(BASE_ROLL_VALUES)) {
         liveRollValues[k] = shuffleRollsRandom(BASE_ROLL_VALUES[k]);
@@ -6727,7 +6731,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '2.7';
+    const GAME_VERSION = '2.8';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
@@ -6812,22 +6816,33 @@ window.addEventListener('DOMContentLoaded', (event) => {
                     if (uniq.length > 1 && Number.isFinite(value)) dealRank = uniq.indexOf(value) / (uniq.length - 1);
                     else if (uniq.length === 1) dealRank = 0.5;
                 } catch { dealRank = null; }
-                const rollEntryId = (() => {
-                    try {
-                        // Tag the log entry with its id so Undo pops this dot.
-                        const id = (typeof rollSeq === 'number' ? rollSeq + 1 : Date.now());
-                        // Attach the deal-relative rank computed above so the
-                        // roll's log entry carries the same-tick measurement.
-                        try { recordRollPendingRank = dealRank; } catch {}
-                        return id;
-                    } catch { return null; }
-                })();
+                // Real-dice players never press the digital dice — tapping the
+                // payout is their roll record. Digital dice already marked the
+                // column, so only log when no roll is currently marked. Either
+                // way, attach the deal-relative rank from the tapped row.
+                const tapRollNum = parseInt(tapRoll, 10);
+                const tableEl = document.querySelector('.roll-table');
+                const markedRoll = parseInt(tableEl?.dataset.lastRoll || '', 10);
+                let payoutRollId = lastRollId;
+                try {
+                    if (!(markedRoll >= 1 && markedRoll <= 6) && tapRollNum >= 1 && tapRollNum <= 6) {
+                        recordRollPendingRank = dealRank;
+                        setRollColumn(tapRollNum, dealRank);
+                        payoutRollId = lastRollId;
+                    } else if (Number.isFinite(dealRank)) {
+                        const entry = rollLog.find(r => Number(r && r.id) === Number(lastRollId));
+                        if (entry) {
+                            entry.rank = Math.min(1, Math.max(0, dealRank));
+                            if (typeof data === 'object' && data) data.rolls = rollLog;
+                        }
+                    }
+                } catch {}
                 addCashTransactionValue(value, `${tapAsset} roll ${tapRoll}`);
                 pushUndoAction({
                     label: `Roll payout $${value.toLocaleString()}`,
                     cash: ledgerLen('cash') - rollCashBefore,
                     loan: 0,
-                    rollId: lastRollId
+                    rollId: payoutRollId
                 });
                 // Show exactly what was taken, and keep the deal on screen: the
                 // numbers stay collectable until a new roll is marked, so the
