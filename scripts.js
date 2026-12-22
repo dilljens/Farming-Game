@@ -872,6 +872,10 @@ function pushUndoAction(action) {
         rollId: Number(action.rollId) || null
     });
     while (log.length > MAX_UNDO_ACTIONS) log.shift();
+    // Persist immediately: many callers add their ledger legs (which save)
+    // BEFORE pushing the undo entry, so without this a reload immediately
+    // after an action could lose its Undo history.
+    try { saveQuantitiesToLocalStorage(); } catch {}
 }
 
 function ledgerLen(which) {
@@ -3849,6 +3853,8 @@ function recordRoll(v, rankOverride) {
     rollLog.push(entry);
     if (rollLog.length > 500) rollLog = rollLog.slice(-500);
     try { if (typeof data === 'object' && data) data.rolls = rollLog; } catch {}
+    // Save right away so a rolled-but-not-yet-collected roll survives reload.
+    try { saveQuantitiesToLocalStorage(); } catch {}
     try { refreshRollCharts(); } catch {}
 }
 function ensureRollLogIds() {
@@ -7034,7 +7040,7 @@ window.addEventListener('DOMContentLoaded', (event) => {
     // running" is always answerable on-device (stale-cache diagnosis).
     // Bump GAME_VERSION with each player-facing release. Must match
     // SW_VERSION in sw.js so the service worker cache turns over in lockstep.
-    const GAME_VERSION = '3.9';
+    const GAME_VERSION = '4.0';
     try {
         const src = Array.from(document.querySelectorAll('script[src*="scripts.js"]')).map(s => s.src).join(' ');
         const token = (src.match(/scripts\.js\?v=([0-9a-z]+)/) || [])[1] || 'dev';
